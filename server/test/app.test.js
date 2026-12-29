@@ -287,3 +287,25 @@ test('weekly league assigns private divisions and ranks server-awarded lesson XP
   assert.equal(boardTwo.body.currentUser.xp,0);
   assert.ok(!boardOne.body.leaderboard.some(member=>member.displayName.includes('@')));
 });
+
+
+test('weekly league promotes top finishers and relegates bottom finishers', async () => {
+  const pool = fakePool();
+  const app = createApp({ pool, config });
+  const promoted = await request(app).post('/api/auth/register').send({email:'promoted@example.com',password:'StrongPass123'});
+  const relegated = await request(app).post('/api/auth/register').send({email:'relegated@example.com',password:'StrongPass123'});
+  pool.setPreviousStanding(promoted.body.user.id,{tier_no:1,rank:1,total:10});
+  pool.setPreviousStanding(relegated.body.user.id,{tier_no:3,rank:10,total:10});
+
+  const up = await request(app).get('/api/me/league').set({Authorization:'Bearer '+promoted.body.accessToken});
+  const down = await request(app).get('/api/me/league').set({Authorization:'Bearer '+relegated.body.accessToken});
+
+  assert.equal(up.status,200);
+  assert.equal(up.body.division.name,'Silver');
+  assert.equal(up.body.division.tier,2);
+  assert.equal(up.body.division.change,1);
+  assert.equal(down.status,200);
+  assert.equal(down.body.division.name,'Silver');
+  assert.equal(down.body.division.tier,2);
+  assert.equal(down.body.division.change,-1);
+});
