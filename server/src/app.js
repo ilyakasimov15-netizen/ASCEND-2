@@ -172,7 +172,7 @@ export function createApp({ pool, config }) {
       }
       const xp = Number(row.xp) + lesson.xp + missionBonus;
       const updated = await client.query(
-        'UPDATE user_progress SET xp = $2, streak = $3, hearts = LEAST(5, hearts + 1), hearts_next_at = CASE WHEN hearts + 1 >= 5 THEN NULL ELSE COALESCE(hearts_next_at, NOW() + INTERVAL '30 minutes') END, level = $4, completed_lessons = $5::jsonb, last_activity_date = CURRENT_DATE, daily_mission_date = CURRENT_DATE, daily_lessons_completed = $6, daily_xp_earned = $7, daily_mission_claims = $8::jsonb, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims',
+        `UPDATE user_progress SET xp = $2, streak = $3, hearts = LEAST(5, hearts + 1), hearts_next_at = CASE WHEN hearts + 1 >= 5 THEN NULL ELSE COALESCE(hearts_next_at, NOW() + INTERVAL '30 minutes') END, level = $4, completed_lessons = $5::jsonb, last_activity_date = CURRENT_DATE, daily_mission_date = CURRENT_DATE, daily_lessons_completed = $6, daily_xp_earned = $7, daily_mission_claims = $8::jsonb, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, hearts_next_at, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims`,
         [req.auth.userId, xp, streak, getLevel(xp), JSON.stringify(nextCompleted), dailyLessons, dailyXp, JSON.stringify(claims)]
       );
       await client.query('COMMIT');
