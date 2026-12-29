@@ -58,14 +58,14 @@ function fakePool() {
           }
           if (sql.includes('FROM league_memberships members')) {
             const rows=[...leagueMemberships.values()].filter(m=>String(m.season_start).slice(0,10)===String(values[0]).slice(0,10)&&Number(m.division_no)===Number(values[1])).map(m=>{
-              const xp=[...leagueEvents.values()].filter(e=>e.user_id===m.user_id&&e.season_start===m.season_start).reduce((sum,e)=>sum+e.xp,0);
+              const xp=progress.get(m.user_id)?.league_xp||0;
               return {user_id:m.user_id,xp,joined_at:m.joined_at};
             }).sort((a,b)=>b.xp-a.xp||new Date(a.joined_at)-new Date(b.joined_at)).slice(0,30);
             return { rows };
           }
           if (sql.includes('INSERT INTO league_score_events')) {
             const key=values[0]+':2026-12-28:'+values[1];
-            if (!leagueEvents.has(key)) leagueEvents.set(key,{user_id:values[0],season_start:'2026-12-28',event_key:values[1],xp:values[2]});
+            if (!leagueEvents.has(key)) { leagueEvents.set(key,{user_id:values[0],season_start:'2026-12-28',event_key:values[1],xp:values[2]}); const p=progress.get(values[0]); if (p) p.league_xp=(p.league_xp||0)+values[2]; }
             return { rows:[] };
           }
           if (sql.includes('INSERT INTO users')) {
