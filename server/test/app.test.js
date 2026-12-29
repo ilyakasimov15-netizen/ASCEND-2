@@ -10,6 +10,12 @@ function fakePool() {
     async query(sql, values = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
       if (sql.includes('FROM users WHERE email')) return { rows: [...users.values()].filter(u => u.email === values[0]) };
+      if (sql.includes('UPDATE user_progress SET hearts = GREATEST')) {
+        const p=progress.get(values[0]);
+        if (!p) return { rows:[] };
+        p.hearts=Math.max(0,p.hearts-1);
+        return { rows:[{...p}] };
+      }
       if (sql.includes('FROM users u JOIN user_progress')) {
         const u = users.get(values[0]); const p = progress.get(values[0]);
         return { rows: u && p ? [{ id:u.id,email:u.email,created_at:u.created_at,...p }] : [] };
@@ -101,6 +107,15 @@ test('server awards lesson XP once and prevents duplicate reward', async () => {
 
   const unknown = await request(app).post('/api/me/lessons/unknown/complete').set(auth);
   assert.equal(unknown.status, 404);
+});
+
+test('incorrect answers reduce hearts on the server', async () => {
+  const app = createApp({ pool: fakePool(), config });
+  const registered = await request(app).post('/api/auth/register').send({email:'hearts@example.com',password:'StrongPass123'});
+  const auth = { Authorization:'Bearer '+registered.body.accessToken };
+  const response = await request(app).post('/api/me/answers/incorrect').set(auth);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.progress.hearts, 4);
 });
 
 test('registration rejects weak passwords', async () => {
