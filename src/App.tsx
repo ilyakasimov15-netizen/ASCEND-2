@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, Brain, Briefcase, Flame, Heart, House, Medal, Play, Target, Trophy, Zap, ChevronRight, Sparkles, LogOut, LoaderCircle } from 'lucide-react';
 import { lessons } from './data/course';
 import { api, clearToken, getToken, setToken, type ServerProgress, type User } from './api';
@@ -22,11 +22,22 @@ export default function App() {
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
   const [clock,setClock] = useState(Date.now());
+  const heartRefreshRequested = useRef(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => { heartRefreshRequested.current = false; }, [p.heartsNextAt]);
+
+  useEffect(() => {
+    if (!user || p.hearts >= 5 || !p.heartsNextAt || heartRefreshRequested.current) return;
+    if (new Date(p.heartsNextAt).getTime() <= clock) {
+      heartRefreshRequested.current = true;
+      api.me().then(data => setP(data.progress)).catch(() => { heartRefreshRequested.current = false; });
+    }
+  }, [user, p.hearts, p.heartsNextAt, clock]);
 
   useEffect(() => {
     let alive = true;
