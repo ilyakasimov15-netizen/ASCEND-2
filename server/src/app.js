@@ -172,6 +172,12 @@ export function createApp({ pool, config }) {
         }
       }
       const xp = Number(row.xp) + lesson.xp + missionBonus;
+      await client.query(
+        `INSERT INTO league_score_events (user_id, season_start, event_key, xp)
+         VALUES ($1, date_trunc('week', CURRENT_DATE)::date, $2, $3)
+         ON CONFLICT (user_id, season_start, event_key) DO NOTHING`,
+        [req.auth.userId, req.params.lessonId, lesson.xp]
+      );
       const updated = await client.query(
         `UPDATE user_progress SET xp = $2, streak = $3, hearts = LEAST(5, hearts + 1), hearts_next_at = CASE WHEN hearts + 1 >= 5 THEN NULL ELSE COALESCE(hearts_next_at, NOW() + INTERVAL '30 minutes') END, level = $4, completed_lessons = $5::jsonb, last_activity_date = CURRENT_DATE, daily_mission_date = CURRENT_DATE, daily_lessons_completed = $6, daily_xp_earned = $7, daily_mission_claims = $8::jsonb, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, hearts_next_at, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims`,
         [req.auth.userId, xp, streak, getLevel(xp), JSON.stringify(nextCompleted), dailyLessons, dailyXp, JSON.stringify(claims)]
@@ -179,6 +185,73 @@ export function createApp({ pool, config }) {
       await client.query('COMMIT');
       const p = updated.rows[0];
       return res.json({ alreadyCompleted: false, awardedXp: lesson.xp, missionBonus, progress: { xp: p.xp, streak: p.streak, hearts: p.hearts, heartsNextAt: p.hearts_next_at, level: p.level, completed: p.completed_lessons, missions: buildMissions(p), achievements: buildAchievements(p) } });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      return next(error);
+    } finally { client.release(); }
+  });
+
+  app.get('/api/me/league', requireAuth(config.JWT_SECRET), async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const dates = await client.query("SELECT date_trunc('week', CURRENT_DATE)::date AS season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
+      const { season_start, season_end } = dates.rows[0];
+      let membership = await client.query(
+        'SELECT division_no FROM league_memberships WHERE user_id = $1 AND season_start = $2',
+        [req.auth.userId, season_start]
+      );
+      if (!membership.rows[0]) {
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(season_start)]);
+        const slot = await client.query(
+          `SELECT candidate.division_no
+           FROM generate_series(1, 10000) AS candidate(division_no)
+           LEFT JOIN league_memberships members
+             ON members.season_start = $1 AND members.division_no = candidate.division_no
+           GROUP BY candidate.division_no
+           HAVING COUNT(members.user_id) < 30
+           ORDER BY candidate.division_no
+           LIMIT 1`,
+          [season_start]
+        );
+        if (!slot.rows[0]) throw new Error('No available league division slot');
+        const divisionNo = Number(slot.rows[0].division_no);
+        await client.query(
+          'INSERT INTO league_memberships (user_id, season_start, division_no) VALUES ($1, $2, $3) ON CONFLICT (user_id, season_start) DO NOTHING',
+          [req.auth.userId, season_start, divisionNo]
+        );
+        membership = await client.query(
+          'SELECT division_no FROM league_memberships WHERE user_id = $1 AND season_start = $2',
+          [req.auth.userId, season_start]
+        );
+      }
+      const divisionNo = Number(membership.rows[0].division_no);
+      const scores = await client.query(
+        `SELECT members.user_id, COALESCE(SUM(events.xp), 0)::int AS xp,
+                MIN(members.joined_at) AS joined_at
+         FROM league_memberships members
+         LEFT JOIN league_score_events events
+           ON events.user_id = members.user_id AND events.season_start = members.season_start
+         WHERE members.season_start = $1 AND members.division_no = $2
+         GROUP BY members.user_id
+         ORDER BY xp DESC, joined_at ASC
+         LIMIT 30`,
+        [season_start, divisionNo]
+      );
+      await client.query('COMMIT');
+      const leaderboard = scores.rows.map((row, index) => ({
+        rank: index + 1,
+        userId: row.user_id,
+        displayName: 'Ascender ' + String(row.user_id).replace(/-/g, '').slice(0, 4).toUpperCase(),
+        xp: Number(row.xp),
+        isCurrentUser: row.user_id === req.auth.userId
+      }));
+      return res.json({
+        season: { startsAt: season_start, endsAt: season_end },
+        division: { number: divisionNo, name: divisionNo <= 2 ? 'Bronze' : divisionNo <= 4 ? 'Silver' : divisionNo <= 6 ? 'Gold' : 'Platinum' },
+        leaderboard,
+        currentUser: leaderboard.find(member => member.isCurrentUser) || null
+      });
     } catch (error) {
       await client.query('ROLLBACK');
       return next(error);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, Brain, Briefcase, Flame, Heart, House, Medal, Play, Target, Trophy, Zap, ChevronRight, Sparkles, LogOut, LoaderCircle } from 'lucide-react';
 import { lessons } from './data/course';
-import { api, clearToken, getToken, setToken, type ServerProgress, type User, type ReviewCard, type ReviewRating } from './api';
+import { api, clearToken, getToken, setToken, type ServerProgress, type User, type ReviewCard, type ReviewRating, type LeagueBoard } from './api';
 
 type Tab = 'home' | 'path' | 'reviews' | 'leagues' | 'profile';
 type Progress = ServerProgress;
@@ -26,6 +26,8 @@ export default function App() {
   const [reviewLoading,setReviewLoading] = useState(false);
   const [reviewMode,setReviewMode] = useState(false);
   const [reviewAwaitingRating,setReviewAwaitingRating] = useState(false);
+  const [leagueBoard,setLeagueBoard] = useState<LeagueBoard|null>(null);
+  const [leagueLoading,setLeagueLoading] = useState(false);
   const heartRefreshRequested = useRef(0);
 
   useEffect(() => {
@@ -34,6 +36,16 @@ export default function App() {
   }, []);
 
   useEffect(() => { heartRefreshRequested.current = 0; }, [p.heartsNextAt]);
+
+  useEffect(() => {
+    if (!user || tab !== 'leagues') return;
+    let alive = true;
+    setLeagueLoading(true);
+    api.league().then(data => { if (alive) setLeagueBoard(data); })
+      .catch(err => { if (alive) setError(err instanceof Error ? err.message : 'Не удалось загрузить лигу.'); })
+      .finally(() => { if (alive) setLeagueLoading(false); });
+    return () => { alive = false; };
+  }, [user, tab, p.xp]);
 
   useEffect(() => {
     if (!user) { setReviewCards([]); return; }
@@ -162,7 +174,7 @@ export default function App() {
       </> : tab==='path' ? <>
         <h1>Твой маршрут</h1><p>Проходи короткие уроки и открывай новые этапы.</p>
         {[...new Set(lessons.map(l=>l.area))].map(area=><section className="path-group" key={area}><h2>{area}</h2>{lessons.filter(l=>l.area===area).map(l=><article className="pathcard" key={l.id}><b className="number">{p.completed.includes(l.id)?'✓':lessons.indexOf(l)+1}</b><div><small>{p.completed.includes(l.id)?'ЗАВЕРШЕНО':'ЭТАП РАЗВИТИЯ'}</small><h3>{l.title}</h3><p>{l.description} · {l.exercises.length} заданий · {l.xp} XP</p></div><button className="primary" onClick={()=>start(l.id)}>{p.completed.includes(l.id)?'Повторить':'Начать'}</button></article>)}</section>)}
-      </> : tab==='reviews' ? <><h1>Повторение</h1><p>Материалы, которые пора закрепить.</p>{reviewLoading?<div className="empty">Загружаем очередь…</div>:reviewCards.length?<section className="review-list">{reviewCards.map(card=>{const item=lessons.find(x=>x.id===card.lessonId);if(!item)return null;return <article className="review-card" key={card.lessonId}><div><small>{card.reviewCount?'ПОВТОРЕНИЕ':'ПЕРВОЕ ЗАКРЕПЛЕНИЕ'}</small><h3>{item.title}</h3><p>{item.area} · {card.reviewCount} повторений</p></div><button className="primary" onClick={()=>startReview(card.lessonId)}>Начать <ChevronRight/></button></article>})}</section>:<div className="empty"><Brain size={40}/><h3>Всё закреплено</h3><p>Новые материалы появятся здесь после прохождения уроков.</p></div>}</> : tab==='leagues' ? <><h1>Лиги</h1><div className="empty"><Trophy size={40}/><h3>Лиги готовятся к запуску</h3><p>Рейтинги, сезоны и дивизионы появятся на следующем этапе.</p></div></>
+      </> : tab==='reviews' ? <><h1>Повторение</h1><p>Материалы, которые пора закрепить.</p>{reviewLoading?<div className="empty">Загружаем очередь…</div>:reviewCards.length?<section className="review-list">{reviewCards.map(card=>{const item=lessons.find(x=>x.id===card.lessonId);if(!item)return null;return <article className="review-card" key={card.lessonId}><div><small>{card.reviewCount?'ПОВТОРЕНИЕ':'ПЕРВОЕ ЗАКРЕПЛЕНИЕ'}</small><h3>{item.title}</h3><p>{item.area} · {card.reviewCount} повторений</p></div><button className="primary" onClick={()=>startReview(card.lessonId)}>Начать <ChevronRight/></button></article>})}</section>:<div className="empty"><Brain size={40}/><h3>Всё закреплено</h3><p>Новые материалы появятся здесь после прохождения уроков.</p></div>}</> : tab==='leagues' ? <><div className="league-heading"><div><small>СЕЗОННАЯ СОРЕВНОВАТЕЛЬНОСТЬ</small><h1>Лига</h1><p>Соревнуйся с другими участниками и набирай XP за уроки.</p></div>{leagueBoard&&<div className="division-badge"><Trophy/><span><small>ДИВИЗИОН</small><b>{leagueBoard.division.name} {leagueBoard.division.number}</b></span></div>}</div>{leagueLoading?<div className="empty">Загружаем рейтинг…</div>:leagueBoard?<><section className="league-summary"><article><small>ТВОЁ МЕСТО</small><b>{leagueBoard.currentUser?'#'+leagueBoard.currentUser.rank:'—'}</b></article><article><small>ТВОЙ РЕЗУЛЬТАТ</small><b>{leagueBoard.currentUser?.xp??0} XP</b></article><article><small>УЧАСТНИКИ</small><b>{leagueBoard.leaderboard.length}/30</b></article></section><section className="league-panel"><div className="league-panel-head"><div><b>Таблица дивизиона</b><small>{new Date(leagueBoard.season.startsAt).toLocaleDateString('ru-RU')} — {new Date(leagueBoard.season.endsAt).toLocaleDateString('ru-RU')}</small></div><span>НЕДЕЛЯ</span></div>{leagueBoard.leaderboard.map(member=><article className={member.isCurrentUser?'league-row current':'league-row'} key={member.userId}><b className="league-rank">{member.rank===1?'♛':member.rank}</b><div className="league-player"><b>{member.displayName}{member.isCurrentUser?' · Ты':''}</b><small>{member.isCurrentUser?'Твой результат':'Участник дивизиона'}</small></div><strong>{member.xp} XP</strong></article>)}{leagueBoard.leaderboard.length<30&&<div className="league-footnote">Дивизион заполняется новыми участниками. Результаты обновляются после завершения уроков.</div>}</section></>:<div className="empty"><Trophy size={40}/><h3>Не удалось загрузить лигу</h3><p>Попробуй открыть вкладку ещё раз.</p></div>}</>
       : <><h1>Профиль</h1><div className="profile"><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><div><h3>{user.email}</h3><p>Уровень {p.level} · Ascender</p></div></div><section className="metrics"><article><small>ОПЫТ</small><b>{p.xp} XP</b></article><article><small>СЕРИЯ</small><b>{p.streak} дней</b></article><article><small>УРОКИ</small><b>{p.completed.length}</b></article></section></>}
     </main>
   </div>;
