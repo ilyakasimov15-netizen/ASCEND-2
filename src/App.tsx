@@ -121,7 +121,8 @@ function AuthScreen({onAuthenticated,initialError}:{onAuthenticated:(data:{user:
     event.preventDefault(); setBusy(true); setError('');
     try {
       const result=mode==='register'?await api.register(email,password):await api.login(email,password);
-      setToken(result.accessToken);\n      const profile=await api.me();
+      setToken(result.accessToken);
+      const profile=await api.me();
       onAuthenticated({...result,progress:profile.progress});
     } catch(err) { clearToken(); setError(err instanceof Error?err.message:'Не удалось выполнить вход.'); }
     finally { setBusy(false); }
