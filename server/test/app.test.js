@@ -45,7 +45,7 @@ function fakePool() {
       return {
         async query(sql, values = []) {
           if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return { rows: [] };
-          if (sql.includes("date_trunc('week', CURRENT_DATE)")) return { rows:[{season_start:'2026-12-28',previous_season_start:'2026-12-21',season_end:'2027-01-04'}] };
+          if (sql.includes("date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")) return { rows:[{season_start:'2026-12-28',previous_season_start:'2026-12-21',season_end:'2027-01-04'}] };
           if (sql.includes('pg_advisory_xact_lock')) return { rows:[] };
           if (sql.includes('SELECT division_no, tier_no, tier_change FROM league_memberships')) {
             const row=leagueMemberships.get(values[0]+':'+values[1]);
