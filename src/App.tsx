@@ -15,6 +15,7 @@ export default function App() {
   const [lessonId,setLessonId] = useState<string|null>(null);
   const [step,setStep] = useState(0);
   const [choice,setChoice] = useState('');
+  const [answers,setAnswers] = useState<string[]>([]);
   const [checked,setChecked] = useState(false);
   const [correct,setCorrect] = useState(false);
   const [complete,setComplete] = useState(false);
@@ -43,7 +44,7 @@ export default function App() {
     clearToken(); setUser(null); setP(emptyProgress); setLessonId(null); setComplete(false); setError('');
   }
   function start(id:string) {
-    setLessonId(id); setStep(0); setChoice(''); setChecked(false); setComplete(false); setTab('home'); setError('');
+    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false); setComplete(false); setTab('home'); setError('');
   }
   const lesson = lessons.find(x => x.id === lessonId);
   const ex = lesson?.exercises[step];
@@ -52,6 +53,7 @@ export default function App() {
     if (!ex || !choice || saving) return;
     const isCorrect = choice === ex.answer;
     setCorrect(isCorrect); setChecked(true);
+    if (isCorrect) setAnswers(previous => { const next=[...previous]; next[step]=choice; return next; });
     if (!isCorrect) {
       setSaving(true); setError('');
       try { const result = await api.incorrectAnswer(); setP(result.progress); }
@@ -67,7 +69,7 @@ export default function App() {
     }
     setSaving(true); setError('');
     try {
-      const result = await api.completeLesson(lesson.id);
+      const result = await api.completeLesson(lesson.id, answers);
       setP(result.progress);
       setLessonId(null); setComplete(true);
     } catch (err) {
@@ -95,7 +97,7 @@ export default function App() {
         <small>УРОК · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p>
         <div className="options">{ex.options.map(o=><button disabled={checked} className={choice===o?'chosen':'option'} onClick={()=>setChoice(o)} key={o}>{o}<ChevronRight/></button>)}</div>
         {checked&&<div className={correct?'good':'bad'}><b>{correct?'Верно!':'Пока не совсем.'}</b><p>{correct?'Отличная работа.':'Подсказка: '+ex.hint}</p></div>}
-        {!checked ? <button className="primary" disabled={!choice||saving} onClick={verifyAnswer}>Проверить</button> : <button className="primary" disabled={saving} onClick={next}>{saving?'Сохраняем…':'Продолжить'} <ChevronRight/></button>}
+        {!checked ? <button className="primary" disabled={!choice||saving} onClick={verifyAnswer}>Проверить</button> : <button className="primary" disabled={saving} onClick={()=>correct?next():(setChoice(''),setChecked(false))}>{saving?'Сохраняем…':correct?'Продолжить':'Попробовать ещё'} <ChevronRight/></button>}
       </section> : complete ? <section className="lesson center"><Medal size={50}/><h1>Урок завершён!</h1><p>Результат сохранён в твоём аккаунте.</p><div className="earned">Твой баланс: {p.xp} XP</div><button className="primary" onClick={()=>{setComplete(false);setTab('path')}}>К маршруту</button></section>
       : tab==='home' ? <>
         <section className="hero"><small>✦ ТВОЙ ПЕРСОНАЛЬНЫЙ ПРОГРЕСС</small><h1>Становись сильнее.<br/><em>Каждый день.</em></h1><p>Маленькие действия. Большие изменения.</p><button className="primary" onClick={()=>start(lessons.find(x=>!p.completed.includes(x.id))?.id||lessons[0].id)}><Play size={16}/> Продолжить путь</button><div className="hero-level">УРОВЕНЬ<b>{p.level}</b>ASCENDER</div></section>
