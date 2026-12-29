@@ -188,7 +188,14 @@ export function createApp({ pool, config }) {
   app.get('/api/me/reviews', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     try {
       const result = await pool.query(
-        'SELECT content_id, card_state, due_at, review_count FROM review_cards WHERE user_id = $1 AND due_at <= NOW() ORDER BY due_at ASC LIMIT 50',
+        `SELECT completed.lesson_id AS content_id, rc.card_state,
+                COALESCE(rc.due_at, NOW()) AS due_at,
+                COALESCE(rc.review_count, 0) AS review_count
+         FROM user_progress p
+         CROSS JOIN LATERAL jsonb_array_elements_text(p.completed_lessons) AS completed(lesson_id)
+         LEFT JOIN review_cards rc ON rc.user_id = p.user_id AND rc.content_id = completed.lesson_id
+         WHERE p.user_id = $1 AND (rc.content_id IS NULL OR rc.due_at <= NOW())
+         ORDER BY COALESCE(rc.due_at, NOW()) ASC LIMIT 50`,
         [req.auth.userId]
       );
       return res.json({ reviews: result.rows.map(row => ({

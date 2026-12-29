@@ -23,8 +23,14 @@ function fakePool() {
         else if (!p.hearts_next_at) p.hearts_next_at = new Date(Date.now()+1800000).toISOString();
         return { rows:[{...p}] };
       }
-      if (sql.includes('FROM review_cards WHERE user_id')) {
-        return { rows:[...reviews.values()].filter(r => r.user_id === values[0] && new Date(r.due_at) <= new Date()).map(r => ({...r})) };
+      if (sql.includes('FROM user_progress p') && sql.includes('jsonb_array_elements_text')) {
+        const p=progress.get(values[0]);
+        if (!p) return { rows:[] };
+        const rows=(p.completed_lessons||[]).map(lessonId=>{
+          const stored=reviews.get(values[0]+':'+lessonId);
+          return stored?{content_id:lessonId,card_state:stored.card_state,due_at:stored.due_at,review_count:stored.review_count}:{content_id:lessonId,card_state:null,due_at:new Date().toISOString(),review_count:0};
+        }).filter(row=>new Date(row.due_at)<=new Date()).sort((a,b)=>new Date(a.due_at)-new Date(b.due_at)).slice(0,50);
+        return { rows };
       }
       if (sql.includes('FROM users u JOIN user_progress')) {
         const u = users.get(values[0]); const p = progress.get(values[0]);
@@ -195,6 +201,12 @@ test('FSRS review API stores per-user card state and requires completed lessons'
     answers:['Одна приоритетная задача','Короткий временной блок']
   });
   assert.equal(completed.status, 200);
+
+  const initialQueue = await request(app).get('/api/me/reviews').set(auth);
+  assert.equal(initialQueue.status, 200);
+  assert.equal(initialQueue.body.reviews.length, 1);
+  assert.equal(initialQueue.body.reviews[0].lessonId, 'focus');
+  assert.equal(initialQueue.body.reviews[0].reviewCount, 0);
 
   const invalid = await request(app).post('/api/me/reviews/focus').set(auth).send({rating:'perfect'});
   assert.equal(invalid.status, 400);

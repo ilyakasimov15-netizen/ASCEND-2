@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, Brain, Briefcase, Flame, Heart, House, Medal, Play, Target, Trophy, Zap, ChevronRight, Sparkles, LogOut, LoaderCircle } from 'lucide-react';
 import { lessons } from './data/course';
-import { api, clearToken, getToken, setToken, type ServerProgress, type User } from './api';
+import { api, clearToken, getToken, setToken, type ServerProgress, type User, type ReviewCard, type ReviewRating } from './api';
 
-type Tab = 'home' | 'path' | 'leagues' | 'profile';
+type Tab = 'home' | 'path' | 'reviews' | 'leagues' | 'profile';
 type Progress = ServerProgress;
 const emptyProgress: Progress = { xp:0, streak:0, hearts:5, level:1, completed:[] };
 
@@ -22,6 +22,10 @@ export default function App() {
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
   const [clock,setClock] = useState(Date.now());
+  const [reviewCards,setReviewCards] = useState<ReviewCard[]>([]);
+  const [reviewLoading,setReviewLoading] = useState(false);
+  const [reviewMode,setReviewMode] = useState(false);
+  const [reviewAwaitingRating,setReviewAwaitingRating] = useState(false);
   const heartRefreshRequested = useRef(0);
 
   useEffect(() => {
@@ -30,6 +34,16 @@ export default function App() {
   }, []);
 
   useEffect(() => { heartRefreshRequested.current = 0; }, [p.heartsNextAt]);
+
+  useEffect(() => {
+    if (!user) { setReviewCards([]); return; }
+    let alive = true;
+    setReviewLoading(true);
+    api.reviewQueue().then(data => { if (alive) setReviewCards(data.reviews); })
+      .catch(() => {})
+      .finally(() => { if (alive) setReviewLoading(false); });
+    return () => { alive = false; };
+  }, [user, p.completed]);
 
   useEffect(() => {
     if (!user || p.hearts >= 5 || !p.heartsNextAt || (heartRefreshRequested.current && clock - heartRefreshRequested.current < 15000)) return;
@@ -62,18 +76,36 @@ export default function App() {
   }
   function start(id:string) {
     if (p.hearts <= 0) { setError('Жизни закончились. Следующая восстановится через '+formatCountdown(p.heartsNextAt, clock)+'.'); return; }
-    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false); setComplete(false); setTab('home'); setError('');
+    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false); setComplete(false); setReviewMode(false); setReviewAwaitingRating(false); setTab('home'); setError('');
   }
+  function startReview(id:string) {
+    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false);
+    setComplete(false); setReviewMode(true); setReviewAwaitingRating(false); setTab('home'); setError('');
+  }
+
+  async function submitReview(rating:ReviewRating) {
+    if (!lesson || saving) return;
+    setSaving(true); setError('');
+    try {
+      await api.submitReview(lesson.id, rating);
+      const queue = await api.reviewQueue();
+      setReviewCards(queue.reviews);
+      setLessonId(null); setReviewMode(false); setReviewAwaitingRating(false); setTab('reviews');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить повторение.');
+    } finally { setSaving(false); }
+  }
+
   const lesson = lessons.find(x => x.id === lessonId);
   const ex = lesson?.exercises[step];
 
   async function verifyAnswer() {
     if (!ex || !choice || saving) return;
-    if (p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
+    if (!reviewMode && p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
     const isCorrect = choice === ex.answer;
     setCorrect(isCorrect); setChecked(true);
     if (isCorrect) setAnswers(previous => { const next=[...previous]; next[step]=choice; return next; });
-    if (!isCorrect) {
+    if (!isCorrect && !reviewMode) {
       setSaving(true); setError('');
       try { const result = await api.incorrectAnswer(); setP(result.progress); }
       catch (err) { setError(err instanceof Error ? err.message : 'Не удалось сохранить ответ.'); }
@@ -83,10 +115,11 @@ export default function App() {
 
   async function next() {
     if (!lesson || saving) return;
-    if (p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
+    if (!reviewMode && p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
     if (step + 1 < lesson.exercises.length) {
       setStep(step+1); setChoice(''); setChecked(false); return;
     }
+    if (reviewMode) { setReviewAwaitingRating(true); return; }
     setSaving(true); setError('');
     try {
       const result = await api.completeLesson(lesson.id, answers);
@@ -100,7 +133,7 @@ export default function App() {
   if (booting) return <div className="auth-screen"><div className="auth-card"><div className="auth-mark">A</div><LoaderCircle className="spin"/><p>Загружаем твой профиль…</p></div></div>;
   if (!user) return <AuthScreen onAuthenticated={acceptSession} initialError={error} />;
 
-  const nav = [['home','Главная',House],['path','Мой путь',Target],['leagues','Лиги',Trophy],['profile','Профиль',Activity]] as const;
+  const nav = [['home','Главная',House],['path','Мой путь',Target],['reviews','Повторение',Brain],['leagues','Лиги',Trophy],['profile','Профиль',Activity]] as const;
   return <div className="app">
     <aside className="side">
       <div className="brand"><b>A</b><span>ASCEND <i>2</i><small>PERSONAL GROWTH OS</small></span></div>
@@ -111,7 +144,7 @@ export default function App() {
     <main>
       <header><small>ТВОЁ РАЗВИТИЕ / {tab.toUpperCase()}</small><div className="stats"><span><Flame/> {p.streak}</span><span><Zap/> {p.xp} XP</span><span className="heart-stat"><Heart/> {p.hearts}{p.hearts<5&&p.heartsNextAt&&<small>{formatCountdown(p.heartsNextAt,clock)}</small>}</span><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><button className="logout" onClick={logout} title="Выйти"><LogOut size={16}/></button></div></header>
       {error && <div className="notice-error" role="alert">{error}</div>}
-      {lesson&&ex ? <section className="lesson">
+      {lesson&&reviewAwaitingRating ? <section className="lesson review-rating"><small>ИНТЕРВАЛЬНОЕ ПОВТОРЕНИЕ</small><h1>Насколько легко вспомнил материал?</h1><p>Оцени своё воспоминание — система подберёт следующий интервал.</p><div className="review-ratings"><button disabled={saving} onClick={()=>submitReview('again')}><b>Забыл</b><small>Повторить скоро</small></button><button disabled={saving} onClick={()=>submitReview('hard')}><b>Сложно</b><small>Нужна практика</small></button><button disabled={saving} onClick={()=>submitReview('good')}><b>Хорошо</b><small>Вспомнил</small></button><button disabled={saving} onClick={()=>submitReview('easy')}><b>Легко</b><small>Уверенно знаю</small></button></div></section> : lesson&&ex ? <section className="lesson">
         <button className="back" onClick={()=>setLessonId(null)}>← Выйти из урока</button>
         <div className="progress"><span style={{width:((step+1)/lesson.exercises.length*100)+'%'}}/></div>
         <small>{ex.kind==='scenario'?'ПРАКТИЧЕСКАЯ СИТУАЦИЯ':'ВОПРОС НА ЗНАНИЯ'} · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p>
@@ -129,7 +162,7 @@ export default function App() {
       </> : tab==='path' ? <>
         <h1>Твой маршрут</h1><p>Проходи короткие уроки и открывай новые этапы.</p>
         {[...new Set(lessons.map(l=>l.area))].map(area=><section className="path-group" key={area}><h2>{area}</h2>{lessons.filter(l=>l.area===area).map(l=><article className="pathcard" key={l.id}><b className="number">{p.completed.includes(l.id)?'✓':lessons.indexOf(l)+1}</b><div><small>{p.completed.includes(l.id)?'ЗАВЕРШЕНО':'ЭТАП РАЗВИТИЯ'}</small><h3>{l.title}</h3><p>{l.description} · {l.exercises.length} заданий · {l.xp} XP</p></div><button className="primary" onClick={()=>start(l.id)}>{p.completed.includes(l.id)?'Повторить':'Начать'}</button></article>)}</section>)}
-      </> : tab==='leagues' ? <><h1>Лиги</h1><div className="empty"><Trophy size={40}/><h3>Лиги готовятся к запуску</h3><p>Рейтинги, сезоны и дивизионы появятся на следующем этапе.</p></div></>
+      </> : tab==='reviews' ? <><h1>Повторение</h1><p>Материалы, которые пора закрепить.</p>{reviewLoading?<div className="empty">Загружаем очередь…</div>:reviewCards.length?<section className="review-list">{reviewCards.map(card=>{const item=lessons.find(x=>x.id===card.lessonId);if(!item)return null;return <article className="review-card" key={card.lessonId}><div><small>{card.reviewCount?'ПОВТОРЕНИЕ':'ПЕРВОЕ ЗАКРЕПЛЕНИЕ'}</small><h3>{item.title}</h3><p>{item.area} · {card.reviewCount} повторений</p></div><button className="primary" onClick={()=>startReview(card.lessonId)}>Начать <ChevronRight/></button></article>})}</section>:<div className="empty"><Brain size={40}/><h3>Всё закреплено</h3><p>Новые материалы появятся здесь после прохождения уроков.</p></div>}</> : tab==='leagues' ? <><h1>Лиги</h1><div className="empty"><Trophy size={40}/><h3>Лиги готовятся к запуску</h3><p>Рейтинги, сезоны и дивизионы появятся на следующем этапе.</p></div></>
       : <><h1>Профиль</h1><div className="profile"><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><div><h3>{user.email}</h3><p>Уровень {p.level} · Ascender</p></div></div><section className="metrics"><article><small>ОПЫТ</small><b>{p.xp} XP</b></article><article><small>СЕРИЯ</small><b>{p.streak} дней</b></article><article><small>УРОКИ</small><b>{p.completed.length}</b></article></section></>}
     </main>
   </div>;
