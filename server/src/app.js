@@ -4,7 +4,7 @@ import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import { registerSchema, loginSchema, hashPassword, verifyPassword, signAccessToken } from './security.js';
 import { requireAuth } from './auth-middleware.js';
-import { lessonCatalog, getLevel } from './learning.js';
+import { lessonCatalog, getLevel, normalizeAnswer } from './learning.js';
 
 export function createApp({ pool, config }) {
   const app = express();
@@ -84,6 +84,10 @@ export function createApp({ pool, config }) {
   app.post('/api/me/lessons/:lessonId/complete', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     const lesson = lessonCatalog[req.params.lessonId];
     if (!lesson) return res.status(404).json({ error: { code: 'LESSON_NOT_FOUND', message: 'Урок не найден' } });
+    const submission = z.object({ answers: z.array(z.string().max(200)).length(lesson.answers.length) }).safeParse(req.body);
+    if (!submission.success) return res.status(400).json({ error: { code: 'INVALID_ANSWERS', message: 'Ответь на все упражнения урока' } });
+    const isCorrect = submission.data.answers.every((answer, index) => normalizeAnswer(answer) === normalizeAnswer(lesson.answers[index]));
+    if (!isCorrect) return res.status(422).json({ error: { code: 'ANSWERS_INCORRECT', message: 'Не все ответы верны. Проверь упражнения и попробуй снова.' } });
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
