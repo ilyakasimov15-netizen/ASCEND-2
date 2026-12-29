@@ -6,6 +6,7 @@ import { createApp } from '../src/app.js';
 function fakePool() {
   const users = new Map();
   const progress = new Map();
+  const reviews = new Map();
   const pool = {
     async query(sql, values = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
@@ -21,6 +22,9 @@ function fakePool() {
         if (p.hearts + 1 >= 5) p.hearts_next_at = new Date(Date.now()+1800000).toISOString();
         else if (!p.hearts_next_at) p.hearts_next_at = new Date(Date.now()+1800000).toISOString();
         return { rows:[{...p}] };
+      }
+      if (sql.includes('FROM review_cards WHERE user_id')) {
+        return { rows:[...reviews.values()].filter(r => r.user_id === values[0] && new Date(r.due_at) <= new Date()).map(r => ({...r})) };
       }
       if (sql.includes('FROM users u JOIN user_progress')) {
         const u = users.get(values[0]); const p = progress.get(values[0]);
@@ -47,6 +51,21 @@ function fakePool() {
           if (sql.includes('SET hearts = CASE')) {
             const p=progress.get(values[0]);
             return { rows:p?[{hearts:p.hearts,hearts_next_at:p.hearts_next_at||null}]:[] };
+          }
+          if (sql.includes('SELECT completed_lessons FROM user_progress')) {
+            const p=progress.get(values[0]);
+            return { rows:p?[{completed_lessons:p.completed_lessons}]:[] };
+          }
+          if (sql.includes('SELECT card_state, review_count FROM review_cards')) {
+            const row=reviews.get(values[0]+':'+values[1]);
+            return { rows:row?[{card_state:row.card_state,review_count:row.review_count}]:[] };
+          }
+          if (sql.includes('INSERT INTO review_cards')) {
+            const key=values[0]+':'+values[1];
+            const previous=reviews.get(key);
+            const row={user_id:values[0],content_id:values[1],card_state:JSON.parse(values[2]),due_at:values[3],last_review_at:values[4],last_rating:values[5],review_count:previous?previous.review_count+1:1};
+            reviews.set(key,row);
+            return { rows:[{...row}] };
           }
           if (sql.includes('SELECT xp, streak, hearts, hearts_next_at, completed_lessons, last_activity_date')) {
             const p=progress.get(values[0]);
@@ -160,4 +179,37 @@ test('lesson completion is blocked when no hearts remain', async () => {
   const response = await request(app).post('/api/me/lessons/focus/complete').set(auth).send({answers:['Одна приоритетная задача','Короткий временной блок']});
   assert.equal(response.status, 423);
   assert.equal(response.body.error.code, 'HEARTS_EMPTY');
+});
+
+
+test('FSRS review API stores per-user card state and requires completed lessons', async () => {
+  const app = createApp({ pool: fakePool(), config });
+  const registered = await request(app).post('/api/auth/register').send({email:'review@example.com',password:'StrongPass123'});
+  const auth = { Authorization:'Bearer '+registered.body.accessToken };
+
+  const notCompleted = await request(app).post('/api/me/reviews/focus').set(auth).send({rating:'good'});
+  assert.equal(notCompleted.status, 409);
+  assert.equal(notCompleted.body.error.code, 'LESSON_NOT_COMPLETED');
+
+  const completed = await request(app).post('/api/me/lessons/focus/complete').set(auth).send({
+    answers:['Одна приоритетная задача','Короткий временной блок']
+  });
+  assert.equal(completed.status, 200);
+
+  const invalid = await request(app).post('/api/me/reviews/focus').set(auth).send({rating:'perfect'});
+  assert.equal(invalid.status, 400);
+
+  const reviewed = await request(app).post('/api/me/reviews/focus').set(auth).send({rating:'good'});
+  assert.equal(reviewed.status, 200);
+  assert.equal(reviewed.body.review.lessonId, 'focus');
+  assert.equal(reviewed.body.review.rating, 'good');
+  assert.equal(reviewed.body.review.reviewCount, 1);
+  assert.ok(new Date(reviewed.body.review.dueAt).getTime() > Date.now());
+
+  const due = await request(app).get('/api/me/reviews').set(auth);
+  assert.equal(due.status, 200);
+  assert.deepEqual(due.body.reviews, []);
+
+  const unknown = await request(app).post('/api/me/reviews/unknown').set(auth).send({rating:'good'});
+  assert.equal(unknown.status, 404);
 });
