@@ -312,3 +312,20 @@ test('weekly league promotes top finishers and relegates bottom finishers', asyn
   assert.equal(down.body.division.tier,2);
   assert.equal(down.body.division.change,-1);
 });
+
+
+test('server validates answers for new true-false, multi-select, order and fill exercises', async () => {
+  const app = createApp({ pool: fakePool(), config });
+  const cases = [
+    {lesson:'body',email:'truefalse@example.com',answers:['Регулярность и восстановление','Верно']},
+    {lesson:'habits',email:'multi@example.com',answers:['С маленького повторяемого действия','Вернуться к привычке при первой возможности',JSON.stringify(['Понятный сигнал','Маленький шаг','Стабильный контекст'])]},
+    {lesson:'career',email:'order@example.com',answers:['Практика на реальной задаче','Выбрать одно улучшение и проверить его',JSON.stringify(['План','Практика','Обратная связь','Корректировка'])]},
+    {lesson:'recovery',email:'fill@example.com',answers:['Чередовать нагрузку и отдых','Снизить нагрузку и восстановиться','активное воспроизведение']}
+  ];
+  for (const item of cases) {
+    const registered = await request(app).post('/api/auth/register').send({email:item.email,password:'StrongPass123'});
+    const response = await request(app).post('/api/me/lessons/'+item.lesson+'/complete')
+      .set({Authorization:'Bearer '+registered.body.accessToken}).send({answers:item.answers});
+    assert.equal(response.status,200,item.lesson+' should accept the correct encoded answers');
+  }
+});
