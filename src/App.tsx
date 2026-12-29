@@ -21,6 +21,12 @@ export default function App() {
   const [complete,setComplete] = useState(false);
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
+  const [clock,setClock] = useState(Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -44,6 +50,7 @@ export default function App() {
     clearToken(); setUser(null); setP(emptyProgress); setLessonId(null); setComplete(false); setError('');
   }
   function start(id:string) {
+    if (p.hearts <= 0) { setError('Жизни закончились. Следующая восстановится через '+formatCountdown(p.heartsNextAt, clock)+'.'); return; }
     setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false); setComplete(false); setTab('home'); setError('');
   }
   const lesson = lessons.find(x => x.id === lessonId);
@@ -51,6 +58,7 @@ export default function App() {
 
   async function verifyAnswer() {
     if (!ex || !choice || saving) return;
+    if (p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
     const isCorrect = choice === ex.answer;
     setCorrect(isCorrect); setChecked(true);
     if (isCorrect) setAnswers(previous => { const next=[...previous]; next[step]=choice; return next; });
@@ -64,6 +72,7 @@ export default function App() {
 
   async function next() {
     if (!lesson || saving) return;
+    if (p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
     if (step + 1 < lesson.exercises.length) {
       setStep(step+1); setChoice(''); setChecked(false); return;
     }
@@ -89,7 +98,7 @@ export default function App() {
       <div className="mentor"><Sparkles/><span><b>AIRA</b><small>Твой AI-наставник</small></span></div>
     </aside>
     <main>
-      <header><small>ТВОЁ РАЗВИТИЕ / {tab.toUpperCase()}</small><div className="stats"><span><Flame/> {p.streak}</span><span><Zap/> {p.xp} XP</span><span><Heart/> {p.hearts}</span><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><button className="logout" onClick={logout} title="Выйти"><LogOut size={16}/></button></div></header>
+      <header><small>ТВОЁ РАЗВИТИЕ / {tab.toUpperCase()}</small><div className="stats"><span><Flame/> {p.streak}</span><span><Zap/> {p.xp} XP</span><span className="heart-stat"><Heart/> {p.hearts}{p.hearts<5&&p.heartsNextAt&&<small>{formatCountdown(p.heartsNextAt,clock)}</small>}</span><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><button className="logout" onClick={logout} title="Выйти"><LogOut size={16}/></button></div></header>
       {error && <div className="notice-error" role="alert">{error}</div>}
       {lesson&&ex ? <section className="lesson">
         <button className="back" onClick={()=>setLessonId(null)}>← Выйти из урока</button>
@@ -113,6 +122,12 @@ export default function App() {
       : <><h1>Профиль</h1><div className="profile"><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><div><h3>{user.email}</h3><p>Уровень {p.level} · Ascender</p></div></div><section className="metrics"><article><small>ОПЫТ</small><b>{p.xp} XP</b></article><article><small>СЕРИЯ</small><b>{p.streak} дней</b></article><article><small>УРОКИ</small><b>{p.completed.length}</b></article></section></>}
     </main>
   </div>;
+}
+
+function formatCountdown(nextAt:string|undefined|null, now:number) {
+  if (!nextAt) return '30:00';
+  const seconds=Math.max(0,Math.ceil((new Date(nextAt).getTime()-now)/1000));
+  return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
 }
 
 function AuthScreen({onAuthenticated,initialError}:{onAuthenticated:(data:{user:User;accessToken:string;progress?:Progress})=>void;initialError:string}) {
