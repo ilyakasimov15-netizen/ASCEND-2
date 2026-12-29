@@ -22,20 +22,20 @@ export default function App() {
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
   const [clock,setClock] = useState(Date.now());
-  const heartRefreshRequested = useRef(false);
+  const heartRefreshRequested = useRef(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => { heartRefreshRequested.current = false; }, [p.heartsNextAt]);
+  useEffect(() => { heartRefreshRequested.current = 0; }, [p.heartsNextAt]);
 
   useEffect(() => {
-    if (!user || p.hearts >= 5 || !p.heartsNextAt || heartRefreshRequested.current) return;
+    if (!user || p.hearts >= 5 || !p.heartsNextAt || (heartRefreshRequested.current && clock - heartRefreshRequested.current < 15000)) return;
     if (new Date(p.heartsNextAt).getTime() <= clock) {
-      heartRefreshRequested.current = true;
-      api.me().then(data => setP(data.progress)).catch(() => { heartRefreshRequested.current = false; });
+      heartRefreshRequested.current = clock;
+      api.me().then(data => setP(data.progress)).catch(() => {});
     }
   }, [user, p.hearts, p.heartsNextAt, clock]);
 
