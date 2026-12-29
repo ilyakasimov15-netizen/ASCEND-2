@@ -69,6 +69,18 @@ export function createApp({ pool, config }) {
     } catch (error) { return next(error); }
   });
 
+  app.post('/api/me/answers/incorrect', requireAuth(config.JWT_SECRET), async (req, res, next) => {
+    try {
+      const result = await pool.query(
+        'UPDATE user_progress SET hearts = GREATEST(0, hearts - 1), updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons',
+        [req.auth.userId]
+      );
+      if (!result.rows[0]) return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
+      const p = result.rows[0];
+      return res.json({ progress: { xp:p.xp, streak:p.streak, hearts:p.hearts, level:p.level, completed:p.completed_lessons || [] } });
+    } catch (error) { return next(error); }
+  });
+
   app.post('/api/me/lessons/:lessonId/complete', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     const lesson = lessonCatalog[req.params.lessonId];
     if (!lesson) return res.status(404).json({ error: { code: 'LESSON_NOT_FOUND', message: 'Урок не найден' } });
