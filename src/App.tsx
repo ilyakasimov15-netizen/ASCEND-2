@@ -140,7 +140,7 @@ export default function App() {
   }
 
   function normalizeInput(value:string) {
-    return value.trim().toLocaleLowerCase('ru').replace(/[.!?]/g, '');
+    return value.trim().toLocaleLowerCase('ru').replace(/[.!?]/g, '').replace(/\s+/g, ' ');
   }
 
   async function verifyAnswer() {
