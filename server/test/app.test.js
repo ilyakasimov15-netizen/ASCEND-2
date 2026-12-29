@@ -50,7 +50,7 @@ function fakePool() {
             const row=leagueMemberships.get(values[0]+':'+values[1]);
             return { rows:row?[{division_no:row.division_no}]:[] };
           }
-          if (sql.includes('FROM generate_series(1, 1000)')) return { rows:[{division_no:1}] };
+          if (sql.includes('FROM generate_series(1, 10000)')) return { rows:[{division_no:1}] };
           if (sql.includes('INSERT INTO league_memberships')) {
             const key=values[0]+':'+values[1];
             if (!leagueMemberships.has(key)) leagueMemberships.set(key,{user_id:values[0],season_start:values[1],division_no:values[2],joined_at:new Date().toISOString()});
