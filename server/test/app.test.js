@@ -10,7 +10,7 @@ function fakePool() {
     async query(sql, values = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
       if (sql.includes('FROM users WHERE email')) return { rows: [...users.values()].filter(u => u.email === values[0]) };
-      if (sql.includes('UPDATE user_progress SET hearts = CASE')) {
+      if (sql.includes('SET hearts = CASE')) {
         const p=progress.get(values[0]);
         return { rows:p?[{hearts:p.hearts,hearts_next_at:p.hearts_next_at||null}]:[] };
       }
@@ -44,7 +44,7 @@ function fakePool() {
             progress.set(values[0], { xp:0, streak:0, hearts:5, level:1, completed_lessons:[], last_activity_date:null, daily_mission_date:null, daily_lessons_completed:0, daily_xp_earned:0, daily_mission_claims:[], hearts_next_at:null });
             return { rows: [] };
           }
-          if (sql.includes('UPDATE user_progress SET hearts = CASE')) {
+          if (sql.includes('SET hearts = CASE')) {
             const p=progress.get(values[0]);
             return { rows:p?[{hearts:p.hearts,hearts_next_at:p.hearts_next_at||null}]:[] };
           }
