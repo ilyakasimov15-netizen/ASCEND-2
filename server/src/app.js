@@ -14,8 +14,9 @@ const MISSION_DEFINITIONS = [
 ];
 
 function buildMissions(row) {
-  const claims = Array.isArray(row.daily_mission_claims) ? row.daily_mission_claims : [];
-  return MISSION_DEFINITIONS.map(m => ({ id:m.id, title:m.title, description:m.description, target:m.target, reward:m.reward, progress:Math.min(m.target, m.metric === 'xp' ? Number(row.daily_xp_earned || 0) : Number(row.daily_lessons_completed || 0)), claimed:claims.includes(m.id) }));
+  const sameDay = !row.today || (row.daily_mission_date && String(row.daily_mission_date).slice(0, 10) === row.today);
+  const claims = sameDay && Array.isArray(row.daily_mission_claims) ? row.daily_mission_claims : [];
+  return MISSION_DEFINITIONS.map(m => ({ id:m.id, title:m.title, description:m.description, target:m.target, reward:m.reward, progress:Math.min(m.target, m.metric === 'xp' ? Number(sameDay ? row.daily_xp_earned || 0 : 0) : Number(sameDay ? row.daily_lessons_completed || 0 : 0)), claimed:claims.includes(m.id) }));
 }
 
 function buildAchievements(row) {
@@ -87,7 +88,7 @@ export function createApp({ pool, config }) {
 
   app.get('/api/me', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     try {
-      const result = await pool.query('SELECT u.id, u.email, u.created_at, p.xp, p.streak, p.hearts, p.level, p.completed_lessons, p.daily_mission_date, p.daily_lessons_completed, p.daily_xp_earned, p.daily_mission_claims FROM users u JOIN user_progress p ON p.user_id = u.id WHERE u.id = $1', [req.auth.userId]);
+      const result = await pool.query('SELECT u.id, u.email, u.created_at, p.xp, p.streak, p.hearts, p.level, p.completed_lessons, p.daily_mission_date, p.daily_lessons_completed, p.daily_xp_earned, p.daily_mission_claims, CURRENT_DATE::text AS today FROM users u JOIN user_progress p ON p.user_id = u.id WHERE u.id = $1', [req.auth.userId]);
       if (!result.rows[0]) return res.status(404).json({ error: { code: 'USER_NOT_FOUND', message: 'Пользователь не найден' } });
       const row = result.rows[0];
       return res.json({ user: { id: row.id, email: row.email, createdAt: row.created_at }, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, level: row.level, completed: row.completed_lessons || [], missions: buildMissions(row), achievements: buildAchievements(row) } });
