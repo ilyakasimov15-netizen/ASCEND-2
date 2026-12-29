@@ -8,16 +8,18 @@ Independent personal-growth learning platform. This repository is separate from 
 - React + TypeScript + Vite; responsive desktop/mobile UI.
 - Registration and login screens connected to the API.
 - Session token held in sessionStorage for this prototype.
-- Profile and progress loaded from PostgreSQL through the API.
+- Account profile and progress loaded from PostgreSQL.
 - Learning path with interactive multiple-choice lessons.
-- Lesson rewards and completed lessons persisted server-side; XP is calculated by the server.
+- Correct answers are submitted to the API; server validates the lesson submission before awarding XP.
+- Incorrect answers reduce hearts on the server.
+- Duplicate lesson completion cannot award XP twice.
 - Dashboard, profile and leagues placeholder.
 
 ### Backend
 - Express API + PostgreSQL.
 - Registration/login with bcrypt password hashing.
 - 15-minute JWT access tokens and authenticated profile route.
-- Server-owned lesson catalog and idempotent lesson-completion endpoint.
+- Server-owned lesson catalog, answer validation, XP and daily streak updates.
 - Parameterized SQL, validation, rate limiting, Helmet and CORS.
 - SQL migrations and automated API/security tests.
 
@@ -51,9 +53,10 @@ npm run build
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `GET /api/me`
+- `POST /api/me/answers/incorrect`
 - `POST /api/me/lessons/:lessonId/complete`
 
 ## Current limits
-The server lesson catalog currently contains `focus` (25 XP) and `body` (30 XP). The lesson endpoint validates the lesson ID and calculates XP server-side; lesson answer validation is not yet server-authoritative. The leagues screen is a placeholder. No production database or hosting has been provisioned.
+The server lesson catalog currently contains `focus` and `body`. The leagues screen is a placeholder. No production database or hosting has been provisioned.
 
-Before production: replace sessionStorage bearer tokens with Secure/HttpOnly/SameSite cookies and refresh-token rotation, add CSRF protection, email verification, password reset, account deletion, audit logs, monitoring, full lesson/answer validation, and a reviewed deployment configuration. Never commit real secrets. Production deployment requires separate approval.
+Before production: replace sessionStorage bearer tokens with Secure/HttpOnly/SameSite cookies and refresh-token rotation, add CSRF protection, email verification, password reset, account deletion, audit logs, monitoring, expand the content management system, and review deployment configuration. Never commit real secrets. Production deployment requires separate approval.
