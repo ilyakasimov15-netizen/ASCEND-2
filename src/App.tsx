@@ -94,7 +94,7 @@ export default function App() {
       {lesson&&ex ? <section className="lesson">
         <button className="back" onClick={()=>setLessonId(null)}>← Выйти из урока</button>
         <div className="progress"><span style={{width:((step+1)/lesson.exercises.length*100)+'%'}}/></div>
-        <small>УРОК · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p>
+        <small>{ex.kind==='scenario'?'ПРАКТИЧЕСКАЯ СИТУАЦИЯ':'ВОПРОС НА ЗНАНИЯ'} · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p>
         <div className="options">{ex.options.map(o=><button disabled={checked} className={choice===o?'chosen':'option'} onClick={()=>setChoice(o)} key={o}>{o}<ChevronRight/></button>)}</div>
         {checked&&<div className={correct?'good':'bad'}><b>{correct?'Верно!':'Пока не совсем.'}</b><p>{correct?'Отличная работа.':'Подсказка: '+ex.hint}</p></div>}
         {!checked ? <button className="primary" disabled={!choice||saving} onClick={verifyAnswer}>Проверить</button> : <button className="primary" disabled={saving} onClick={()=>correct?next():(setChoice(''),setChecked(false))}>{saving?'Сохраняем…':correct?'Продолжить':'Попробовать ещё'} <ChevronRight/></button>}
@@ -106,7 +106,7 @@ export default function App() {
         <section className="aira"><Sparkles/><div><small>AIRA · ТВОЙ НАСТАВНИК</small><b>Готова помочь тебе расти</b><p>Персональные рекомендации появятся после подключения AI Engine.</p></div></section>
       </> : tab==='path' ? <>
         <h1>Твой маршрут</h1><p>Проходи короткие уроки и открывай новые этапы.</p>
-        {lessons.map((l,i)=><article className="pathcard" key={l.id}><b className="number">{p.completed.includes(l.id)?'✓':i+1}</b><div><small>{l.area} · Уровень 1</small><h3>{l.title}</h3><p>{l.exercises.length} упражнения · {l.xp} XP</p></div><button className="primary" onClick={()=>start(l.id)}>{p.completed.includes(l.id)?'Повторить':'Начать'}</button></article>)}
+        {[...new Set(lessons.map(l=>l.area))].map(area=><section className="path-group" key={area}><h2>{area}</h2>{lessons.filter(l=>l.area===area).map(l=><article className="pathcard" key={l.id}><b className="number">{p.completed.includes(l.id)?'✓':lessons.indexOf(l)+1}</b><div><small>{p.completed.includes(l.id)?'ЗАВЕРШЕНО':'ЭТАП РАЗВИТИЯ'}</small><h3>{l.title}</h3><p>{l.description} · {l.exercises.length} заданий · {l.xp} XP</p></div><button className="primary" onClick={()=>start(l.id)}>{p.completed.includes(l.id)?'Повторить':'Начать'}</button></article>)}</section>)}
       </> : tab==='leagues' ? <><h1>Лиги</h1><div className="empty"><Trophy size={40}/><h3>Лиги готовятся к запуску</h3><p>Рейтинги, сезоны и дивизионы появятся на следующем этапе.</p></div></>
       : <><h1>Профиль</h1><div className="profile"><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><div><h3>{user.email}</h3><p>Уровень {p.level} · Ascender</p></div></div><section className="metrics"><article><small>ОПЫТ</small><b>{p.xp} XP</b></article><article><small>СЕРИЯ</small><b>{p.streak} дней</b></article><article><small>УРОКИ</small><b>{p.completed.length}</b></article></section></>}
     </main>
