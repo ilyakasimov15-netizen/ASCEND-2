@@ -107,9 +107,9 @@ function AuthScreen({onAuthenticated,initialError}:{onAuthenticated:(data:{user:
     event.preventDefault(); setBusy(true); setError('');
     try {
       const result=mode==='register'?await api.register(email,password):await api.login(email,password);
-      const profile=await api.meAfterAuth(result.accessToken);
+      setToken(result.accessToken);\n      const profile=await api.me();
       onAuthenticated({...result,progress:profile.progress});
-    } catch(err) { setError(err instanceof Error?err.message:'Не удалось выполнить вход.'); }
+    } catch(err) { clearToken(); setError(err instanceof Error?err.message:'Не удалось выполнить вход.'); }
     finally { setBusy(false); }
   }
   return <div className="auth-screen"><form className="auth-card" onSubmit={submit}>
