@@ -79,3 +79,14 @@
 .division-badge small.tier-down{color:#ff8f9b}
 .division-badge small.tier-stable{color:#a89a7b}
 .division-badge span small+small{font-size:7px;letter-spacing:1px;margin-top:4px}
+
+.fill-answer{width:100%;margin:24px 0;padding:17px 16px;border:1px solid #ffffff28;border-radius:10px;background:#ffffff08;color:#f5efff;font:600 14px Manrope;outline:none}
+.fill-answer:focus{border-color:#b88aff;box-shadow:0 0 0 3px #a77aff20}
+.fill-answer::placeholder{color:#777287}
+.options button[aria-pressed="true"]{border-color:#b88aff;background:#a77aff20}
+.selection-count{display:block;margin:-12px 0 18px;color:#a89bbd;font-size:10px}
+.order-number{display:grid;place-items:center;min-width:24px;height:24px;margin-right:10px;border:1px solid #ffffff22;border-radius:6px;color:#c7a8ff;font:700 11px Manrope}
+.order-footer{display:flex;justify-content:space-between;align-items:center;margin:-12px 0 20px}
+.order-footer small{font-size:10px;color:#9693a8}
+.order-footer button{border:0;background:transparent;color:#c7a8ff;font-size:10px}
+.order-footer button:disabled{opacity:.35}

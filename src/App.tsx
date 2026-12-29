@@ -15,6 +15,8 @@ export default function App() {
   const [lessonId,setLessonId] = useState<string|null>(null);
   const [step,setStep] = useState(0);
   const [choice,setChoice] = useState('');
+  const [multiSelections,setMultiSelections] = useState<string[]>([]);
+  const [orderSelections,setOrderSelections] = useState<string[]>([]);
   const [answers,setAnswers] = useState<string[]>([]);
   const [checked,setChecked] = useState(false);
   const [correct,setCorrect] = useState(false);
@@ -88,10 +90,10 @@ export default function App() {
   }
   function start(id:string) {
     if (p.hearts <= 0) { setError('Жизни закончились. Следующая восстановится через '+formatCountdown(p.heartsNextAt, clock)+'.'); return; }
-    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false); setComplete(false); setReviewMode(false); setReviewAwaitingRating(false); setTab('home'); setError('');
+    setLessonId(id); setStep(0); setChoice(''); setMultiSelections([]); setOrderSelections([]); setAnswers([]); setChecked(false); setComplete(false); setReviewMode(false); setReviewAwaitingRating(false); setTab('home'); setError('');
   }
   function startReview(id:string) {
-    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false);
+    setLessonId(id); setStep(0); setChoice(''); setMultiSelections([]); setOrderSelections([]); setAnswers([]); setChecked(false);
     setComplete(false); setReviewMode(true); setReviewAwaitingRating(false); setTab('home'); setError('');
   }
 
@@ -110,11 +112,41 @@ export default function App() {
 
   const lesson = lessons.find(x => x.id === lessonId);
   const ex = lesson?.exercises[step];
+  const canVerify = ex?.kind === 'multi' ? multiSelections.length > 0
+    : ex?.kind === 'order' ? orderSelections.length === ex.options.length
+    : Boolean(choice.trim());
+
+  function toggleMulti(option:string) {
+    setMultiSelections(previous => {
+      const next = previous.includes(option) ? previous.filter(item => item !== option) : [...previous, option];
+      setChoice(JSON.stringify(ex?.options.filter(item => next.includes(item)) || []));
+      return next;
+    });
+  }
+
+  function chooseOrder(option:string) {
+    setOrderSelections(previous => {
+      if (previous.includes(option) || !ex || previous.length >= ex.options.length) return previous;
+      const next = [...previous, option];
+      setChoice(JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function resetExerciseInput() {
+    setChoice('');
+    setMultiSelections([]);
+    setOrderSelections([]);
+  }
+
+  function normalizeInput(value:string) {
+    return value.trim().toLocaleLowerCase('ru').replace(/[.!?]/g, '').replace(/\s+/g, ' ');
+  }
 
   async function verifyAnswer() {
-    if (!ex || !choice || saving) return;
+    if (!ex || !canVerify || saving) return;
     if (!reviewMode && p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
-    const isCorrect = choice === ex.answer;
+    const isCorrect = ex.kind === 'fill' ? normalizeInput(choice) === normalizeInput(ex.answer) : choice === ex.answer;
     setCorrect(isCorrect); setChecked(true);
     if (isCorrect) setAnswers(previous => { const next=[...previous]; next[step]=choice; return next; });
     if (!isCorrect && !reviewMode) {
@@ -129,7 +161,7 @@ export default function App() {
     if (!lesson || saving) return;
     if (!reviewMode && p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
     if (step + 1 < lesson.exercises.length) {
-      setStep(step+1); setChoice(''); setChecked(false); return;
+      setStep(step+1); resetExerciseInput(); setChecked(false); return;
     }
     if (reviewMode) { setReviewAwaitingRating(true); return; }
     setSaving(true); setError('');
@@ -159,10 +191,13 @@ export default function App() {
       {lesson&&reviewAwaitingRating ? <section className="lesson review-rating"><small>ИНТЕРВАЛЬНОЕ ПОВТОРЕНИЕ</small><h1>Насколько легко вспомнил материал?</h1><p>Оцени своё воспоминание — система подберёт следующий интервал.</p><div className="review-ratings"><button disabled={saving} onClick={()=>submitReview('again')}><b>Забыл</b><small>Повторить скоро</small></button><button disabled={saving} onClick={()=>submitReview('hard')}><b>Сложно</b><small>Нужна практика</small></button><button disabled={saving} onClick={()=>submitReview('good')}><b>Хорошо</b><small>Вспомнил</small></button><button disabled={saving} onClick={()=>submitReview('easy')}><b>Легко</b><small>Уверенно знаю</small></button></div></section> : lesson&&ex ? <section className="lesson">
         <button className="back" onClick={()=>setLessonId(null)}>← Выйти из урока</button>
         <div className="progress"><span style={{width:((step+1)/lesson.exercises.length*100)+'%'}}/></div>
-        <small>{ex.kind==='scenario'?'ПРАКТИЧЕСКАЯ СИТУАЦИЯ':'ВОПРОС НА ЗНАНИЯ'} · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p>
-        <div className="options">{ex.options.map(o=><button disabled={checked} className={choice===o?'chosen':'option'} onClick={()=>setChoice(o)} key={o}>{o}<ChevronRight/></button>)}</div>
+        <small>{ex.kind==='scenario'?'ПРАКТИЧЕСКАЯ СИТУАЦИЯ':ex.kind==='truefalse'?'ВЕРНО ИЛИ НЕТ':ex.kind==='multi'?'ВЫБЕРИ НЕСКОЛЬКО':ex.kind==='fill'?'ВВЕДИ ОТВЕТ':ex.kind==='order'?'ПРАВИЛЬНАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ':'ВОПРОС НА ЗНАНИЯ'} · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>{ex.kind==='multi'?'Отметь все подходящие варианты.':ex.kind==='order'?'Нажимай пункты в правильном порядке.':ex.kind==='fill'?'Введи ответ своими словами.':'Выбери правильный ответ.'}</p>
+        {ex.kind==='fill' ? <input className="fill-answer" value={choice} disabled={checked} onChange={event=>setChoice(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&canVerify&&!checked)verifyAnswer()}} placeholder="Твой ответ…" autoComplete="off"/> :
+          ex.kind==='multi' ? <><div className="options">{ex.options.map(o=><button type="button" disabled={checked} aria-pressed={multiSelections.includes(o)} className={multiSelections.includes(o)?'chosen':'option'} onClick={()=>toggleMulti(o)} key={o}><span>{multiSelections.includes(o)?'✓':'+'}</span>{o}</button>)}</div><small className="selection-count">Выбрано: {multiSelections.length}</small></> :
+          ex.kind==='order' ? <><div className="options order-options">{ex.options.map(o=><button type="button" disabled={checked||orderSelections.includes(o)} className={orderSelections.includes(o)?'chosen':'option'} onClick={()=>chooseOrder(o)} key={o}><span className="order-number">{orderSelections.includes(o)?orderSelections.indexOf(o)+1:'·'}</span>{o}<ChevronRight/></button>)}</div><div className="order-footer"><small>Шагов: {orderSelections.length}/{ex.options.length}</small><button type="button" disabled={checked||!orderSelections.length} onClick={resetExerciseInput}>Сбросить</button></div></> :
+          <div className="options">{ex.options.map(o=><button type="button" disabled={checked} aria-pressed={choice===o} className={choice===o?'chosen':'option'} onClick={()=>setChoice(o)} key={o}>{o}<ChevronRight/></button>)}</div>}
         {checked&&<div className={correct?'good':'bad'}><b>{correct?'Верно!':'Пока не совсем.'}</b><p>{correct?'Отличная работа.':'Подсказка: '+ex.hint}</p></div>}
-        {!checked ? <button className="primary" disabled={!choice||saving} onClick={verifyAnswer}>Проверить</button> : <button className="primary" disabled={saving} onClick={()=>correct?next():(setChoice(''),setChecked(false))}>{saving?'Сохраняем…':correct?'Продолжить':'Попробовать ещё'} <ChevronRight/></button>}
+        {!checked ? <button className="primary" disabled={!canVerify||saving} onClick={verifyAnswer}>Проверить</button> : <button className="primary" disabled={saving} onClick={()=>correct?next():(resetExerciseInput(),setChecked(false))}>{saving?'Сохраняем…':correct?'Продолжить':'Попробовать ещё'} <ChevronRight/></button>}
       </section> : complete ? <section className="lesson center"><Medal size={50}/><h1>Урок завершён!</h1><p>Результат сохранён в твоём аккаунте.</p><div className="earned">Твой баланс: {p.xp} XP</div><button className="primary" onClick={()=>{setComplete(false);setTab('path')}}>К маршруту</button></section>
       : tab==='home' ? <>
         <section className="hero"><small>✦ ТВОЙ ПЕРСОНАЛЬНЫЙ ПРОГРЕСС</small><h1>Становись сильнее.<br/><em>Каждый день.</em></h1><p>Маленькие действия. Большие изменения.</p><button className="primary" onClick={()=>start(lessons.find(x=>!p.completed.includes(x.id))?.id||lessons[0].id)}><Play size={16}/> Продолжить путь</button><div className="hero-level">УРОВЕНЬ<b>{p.level}</b>ASCENDER</div></section>
