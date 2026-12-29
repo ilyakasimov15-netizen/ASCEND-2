@@ -98,6 +98,8 @@ test('server awards lesson XP once and prevents duplicate reward', async () => {
   assert.equal(first.status, 200);
   assert.equal(first.body.awardedXp, 25);
   assert.equal(first.body.progress.xp, 40);
+  assert.equal(first.body.missionBonus, 15);
+  assert.equal(first.body.progress.missions.find(m => m.id === 'daily_lesson').claimed, true);
   assert.deepEqual(first.body.progress.completed, ['focus']);
 
   const duplicate = await request(app).post('/api/me/lessons/focus/complete').set(auth).send({answers:['Одна приоритетная задача','Короткий временной блок']});
