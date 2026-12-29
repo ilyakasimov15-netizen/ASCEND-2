@@ -17,7 +17,6 @@ function fakePool() {
       throw new Error('Unexpected pool query: ' + sql);
     },
     async connect() {
-      let insertedUser;
       return {
         async query(sql, values = []) {
           if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return { rows: [] };
@@ -25,13 +24,23 @@ function fakePool() {
             if ([...users.values()].some(u => u.email === values[0])) {
               const error = new Error('duplicate'); error.code = '23505'; throw error;
             }
-            insertedUser = { id: crypto.randomUUID(), email: values[0], password_hash: values[1], created_at: new Date().toISOString() };
-            users.set(insertedUser.id, insertedUser);
-            return { rows: [insertedUser] };
+            const user = { id: crypto.randomUUID(), email: values[0], password_hash: values[1], created_at: new Date().toISOString() };
+            users.set(user.id, user);
+            return { rows: [user] };
           }
           if (sql.includes('INSERT INTO user_progress')) {
-            progress.set(values[0], { xp:0, streak:0, hearts:5, level:1 });
+            progress.set(values[0], { xp:0, streak:0, hearts:5, level:1, completed_lessons:[], last_activity_date:null });
             return { rows: [] };
+          }
+          if (sql.includes('SELECT xp, streak, hearts, completed_lessons, last_activity_date')) {
+            const p=progress.get(values[0]);
+            return { rows:p?[{...p}]:[] };
+          }
+          if (sql.includes('SELECT CURRENT_DATE::text')) return { rows:[{today:'2026-01-02',yesterday:'2026-01-01'}] };
+          if (sql.includes('UPDATE user_progress SET xp =')) {
+            const p=progress.get(values[0]);
+            Object.assign(p,{xp:values[1],streak:values[2],hearts:Math.min(5,p.hearts+1),level:values[3],completed_lessons:JSON.parse(values[4]),last_activity_date:'2026-01-02'});
+            return { rows:[{...p}] };
           }
           throw new Error('Unexpected client query: ' + sql);
         },
@@ -54,7 +63,6 @@ test('health endpoint checks database connectivity', async () => {
 test('registration, duplicate protection, login and authenticated profile', async () => {
   const app = createApp({ pool: fakePool(), config });
   const payload = { email:'Test@Example.com', password:'StrongPass123' };
-
   const registered = await request(app).post('/api/auth/register').send(payload);
   assert.equal(registered.status, 201);
   assert.equal(registered.body.user.email, 'test@example.com');
@@ -70,9 +78,29 @@ test('registration, duplicate protection, login and authenticated profile', asyn
   const profile = await request(app).get('/api/me').set('Authorization', 'Bearer ' + login.body.accessToken);
   assert.equal(profile.status, 200);
   assert.equal(profile.body.progress.hearts, 5);
+  assert.deepEqual(profile.body.progress.completed, []);
 
   const anonymous = await request(app).get('/api/me');
   assert.equal(anonymous.status, 401);
+});
+
+test('server awards lesson XP once and prevents duplicate reward', async () => {
+  const app = createApp({ pool: fakePool(), config });
+  const registered = await request(app).post('/api/auth/register').send({email:'learner@example.com',password:'StrongPass123'});
+  const auth = { Authorization:'Bearer '+registered.body.accessToken };
+  const first = await request(app).post('/api/me/lessons/focus/complete').set(auth);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.awardedXp, 25);
+  assert.equal(first.body.progress.xp, 25);
+  assert.deepEqual(first.body.progress.completed, ['focus']);
+
+  const duplicate = await request(app).post('/api/me/lessons/focus/complete').set(auth);
+  assert.equal(duplicate.status, 200);
+  assert.equal(duplicate.body.alreadyCompleted, true);
+  assert.equal(duplicate.body.progress.xp, 25);
+
+  const unknown = await request(app).post('/api/me/lessons/unknown/complete').set(auth);
+  assert.equal(unknown.status, 404);
 });
 
 test('registration rejects weak passwords', async () => {
