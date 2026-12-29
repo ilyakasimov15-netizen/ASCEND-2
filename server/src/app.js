@@ -198,7 +198,7 @@ export function createApp({ pool, config }) {
       const dates = await client.query("SELECT date_trunc('week', CURRENT_DATE)::date AS season_start, (date_trunc('week', CURRENT_DATE) - INTERVAL '7 days')::date AS previous_season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
       const { season_start, previous_season_start, season_end } = dates.rows[0];
       let membership = await client.query(
-        'SELECT division_no, tier_no FROM league_memberships WHERE user_id = $1 AND season_start = $2',
+        'SELECT division_no, tier_no, tier_change FROM league_memberships WHERE user_id = $1 AND season_start = $2',
         [req.auth.userId, season_start]
       );
       if (!membership.rows[0]) {
@@ -221,13 +221,16 @@ export function createApp({ pool, config }) {
           [previous_season_start, req.auth.userId]
         );
         let tierNo = 1;
+        let tierChange = 0;
         if (previous.rows[0]) {
           const prior = previous.rows[0];
-          tierNo = Number(prior.tier_no);
+          const previousTierNo = Number(prior.tier_no);
+          tierNo = previousTierNo;
           const rank = Number(prior.rank);
           const total = Number(prior.total);
           if (total >= 10 && rank <= 5 && tierNo < 4) tierNo += 1;
           else if (total >= 10 && rank > total - 5 && tierNo > 1) tierNo -= 1;
+          tierChange = tierNo - previousTierNo;
         }
         const slot = await client.query(
           `SELECT candidate.division_no
@@ -245,8 +248,8 @@ export function createApp({ pool, config }) {
         if (!slot.rows[0]) throw new Error('No available league division slot');
         const divisionNo = Number(slot.rows[0].division_no);
         await client.query(
-          'INSERT INTO league_memberships (user_id, season_start, tier_no, division_no) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, season_start) DO NOTHING',
-          [req.auth.userId, season_start, tierNo, divisionNo]
+          'INSERT INTO league_memberships (user_id, season_start, tier_no, division_no, tier_change) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (user_id, season_start) DO NOTHING',
+          [req.auth.userId, season_start, tierNo, divisionNo, tierChange]
         );
         membership = await client.query(
           'SELECT division_no, tier_no FROM league_memberships WHERE user_id = $1 AND season_start = $2',
@@ -277,7 +280,7 @@ export function createApp({ pool, config }) {
       }));
       return res.json({
         season: { startsAt: season_start, endsAt: season_end },
-        division: { number: divisionNo, tier: tierNo, name: ['Bronze', 'Silver', 'Gold', 'Platinum'][tierNo - 1] },
+        division: { number: divisionNo, tier: tierNo, change: Number(membership.rows[0].tier_change || 0), name: ['Bronze', 'Silver', 'Gold', 'Platinum'][tierNo - 1] },
         leaderboard,
         currentUser: leaderboard.find(member => member.isCurrentUser) || null
       });
