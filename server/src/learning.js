@@ -12,5 +12,5 @@ export function getLevel(xp) {
 }
 
 export function normalizeAnswer(value) {
-  return value.trim().toLocaleLowerCase('ru').replace(/[.!?]/g, '');
+  return value.trim().toLocaleLowerCase('ru').replace(/[.!?]/g, '').replace(/\s+/g, ' ');
 }
