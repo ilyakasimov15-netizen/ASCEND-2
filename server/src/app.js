@@ -252,7 +252,7 @@ export function createApp({ pool, config }) {
           [req.auth.userId, season_start, tierNo, divisionNo, tierChange]
         );
         membership = await client.query(
-          'SELECT division_no, tier_no FROM league_memberships WHERE user_id = $1 AND season_start = $2',
+          'SELECT division_no, tier_no, tier_change FROM league_memberships WHERE user_id = $1 AND season_start = $2',
           [req.auth.userId, season_start]
         );
       }
