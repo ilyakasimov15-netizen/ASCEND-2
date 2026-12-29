@@ -235,10 +235,14 @@ export function createApp({ pool, config }) {
       }
 
       const stored = await client.query(
-        'SELECT card_state, review_count FROM review_cards WHERE user_id = $1 AND content_id = $2 FOR UPDATE',
+        'SELECT card_state, due_at, review_count FROM review_cards WHERE user_id = $1 AND content_id = $2 FOR UPDATE',
         [req.auth.userId, lessonId]
       );
       const now = new Date();
+      if (stored.rows[0] && new Date(stored.rows[0].due_at).getTime() > now.getTime()) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: { code: 'REVIEW_NOT_DUE', message: 'Повторение ещё не наступило' } });
+      }
       const previousCard = stored.rows[0] ? stored.rows[0].card_state : createReviewCard(now);
       const scheduled = scheduleReview(previousCard, submission.data.rating, now);
       const state = serializeReviewCard(scheduled.card);
