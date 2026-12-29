@@ -174,7 +174,7 @@ export function createApp({ pool, config }) {
       const xp = Number(row.xp) + lesson.xp + missionBonus;
       await client.query(
         `INSERT INTO league_score_events (user_id, season_start, event_key, xp)
-         VALUES ($1, date_trunc('week', CURRENT_DATE)::date, $2, $3)
+         VALUES ($1, date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, $2, $3)
          ON CONFLICT (user_id, season_start, event_key) DO NOTHING`,
         [req.auth.userId, req.params.lessonId, lesson.xp]
       );
@@ -195,7 +195,7 @@ export function createApp({ pool, config }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const dates = await client.query("SELECT date_trunc('week', CURRENT_DATE)::date AS season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
+      const dates = await client.query("SELECT date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AS season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
       const { season_start, season_end } = dates.rows[0];
       let membership = await client.query(
         'SELECT division_no, tier_no, tier_change FROM league_memberships WHERE user_id = $1 AND season_start = $2',
