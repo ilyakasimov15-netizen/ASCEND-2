@@ -7,6 +7,8 @@ function fakePool() {
   const users = new Map();
   const progress = new Map();
   const reviews = new Map();
+  const leagueMemberships = new Map();
+  const leagueEvents = new Map();
   const pool = {
     async query(sql, values = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
@@ -42,6 +44,30 @@ function fakePool() {
       return {
         async query(sql, values = []) {
           if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return { rows: [] };
+          if (sql.includes("date_trunc('week', CURRENT_DATE)")) return { rows:[{season_start:'2026-12-28',season_end:'2027-01-04'}] };
+          if (sql.includes('pg_advisory_xact_lock')) return { rows:[] };
+          if (sql.includes('SELECT division_no FROM league_memberships')) {
+            const row=leagueMemberships.get(values[0]+':'+values[1]);
+            return { rows:row?[{division_no:row.division_no}]:[] };
+          }
+          if (sql.includes('FROM generate_series(1, 1000)')) return { rows:[{division_no:1}] };
+          if (sql.includes('INSERT INTO league_memberships')) {
+            const key=values[0]+':'+values[1];
+            if (!leagueMemberships.has(key)) leagueMemberships.set(key,{user_id:values[0],season_start:values[1],division_no:values[2],joined_at:new Date().toISOString()});
+            return { rows:[] };
+          }
+          if (sql.includes('FROM league_memberships members')) {
+            const rows=[...leagueMemberships.values()].filter(m=>m.season_start===values[0]&&m.division_no===values[1]).map(m=>{
+              const xp=[...leagueEvents.values()].filter(e=>e.user_id===m.user_id&&e.season_start===m.season_start).reduce((sum,e)=>sum+e.xp,0);
+              return {user_id:m.user_id,xp,joined_at:m.joined_at};
+            }).sort((a,b)=>b.xp-a.xp||new Date(a.joined_at)-new Date(b.joined_at)).slice(0,30);
+            return { rows };
+          }
+          if (sql.includes('INSERT INTO league_score_events')) {
+            const key=values[0]+':2026-12-28:'+values[1];
+            if (!leagueEvents.has(key)) leagueEvents.set(key,{user_id:values[0],season_start:'2026-12-28',event_key:values[1],xp:values[2]});
+            return { rows:[] };
+          }
           if (sql.includes('INSERT INTO users')) {
             if ([...users.values()].some(u => u.email === values[0])) {
               const error = new Error('duplicate'); error.code = '23505'; throw error;
@@ -228,4 +254,31 @@ test('FSRS review API stores per-user card state and requires completed lessons'
 
   const unknown = await request(app).post('/api/me/reviews/unknown').set(auth).send({rating:'good'});
   assert.equal(unknown.status, 404);
+});
+
+
+test('weekly league assigns private divisions and ranks server-awarded lesson XP', async () => {
+  const app = createApp({ pool: fakePool(), config });
+  const first = await request(app).post('/api/auth/register').send({email:'league-one@example.com',password:'StrongPass123'});
+  const second = await request(app).post('/api/auth/register').send({email:'league-two@example.com',password:'StrongPass123'});
+  const authOne = { Authorization:'Bearer '+first.body.accessToken };
+  const authTwo = { Authorization:'Bearer '+second.body.accessToken };
+
+  const completed = await request(app).post('/api/me/lessons/focus/complete').set(authOne).send({
+    answers:['Одна приоритетная задача','Короткий временной блок']
+  });
+  assert.equal(completed.status,200);
+
+  const boardOne = await request(app).get('/api/me/league').set(authOne);
+  const boardTwo = await request(app).get('/api/me/league').set(authTwo);
+  assert.equal(boardOne.status,200);
+  assert.equal(boardTwo.status,200);
+  assert.equal(boardOne.body.division.number,1);
+  assert.equal(boardTwo.body.division.number,1);
+  assert.equal(boardOne.body.leaderboard.length,2);
+  assert.equal(boardOne.body.currentUser.rank,1);
+  assert.equal(boardOne.body.currentUser.xp,25);
+  assert.equal(boardTwo.body.currentUser.rank,2);
+  assert.equal(boardTwo.body.currentUser.xp,0);
+  assert.ok(!boardOne.body.leaderboard.some(member=>member.displayName.includes('@')));
 });
