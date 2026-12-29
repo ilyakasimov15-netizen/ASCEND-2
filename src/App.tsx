@@ -48,6 +48,18 @@ export default function App() {
   const lesson = lessons.find(x => x.id === lessonId);
   const ex = lesson?.exercises[step];
 
+  async function verifyAnswer() {
+    if (!ex || !choice || saving) return;
+    const isCorrect = choice === ex.answer;
+    setCorrect(isCorrect); setChecked(true);
+    if (!isCorrect) {
+      setSaving(true); setError('');
+      try { const result = await api.incorrectAnswer(); setP(result.progress); }
+      catch (err) { setError(err instanceof Error ? err.message : 'Не удалось сохранить ответ.'); }
+      finally { setSaving(false); }
+    }
+  }
+
   async function next() {
     if (!lesson || saving) return;
     if (step + 1 < lesson.exercises.length) {
@@ -83,7 +95,7 @@ export default function App() {
         <small>УРОК · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p>
         <div className="options">{ex.options.map(o=><button disabled={checked} className={choice===o?'chosen':'option'} onClick={()=>setChoice(o)} key={o}>{o}<ChevronRight/></button>)}</div>
         {checked&&<div className={correct?'good':'bad'}><b>{correct?'Верно!':'Пока не совсем.'}</b><p>{correct?'Отличная работа.':'Подсказка: '+ex.hint}</p></div>}
-        {!checked ? <button className="primary" disabled={!choice} onClick={()=>{setCorrect(choice===ex.answer);setChecked(true)}}>Проверить</button> : <button className="primary" disabled={saving} onClick={next}>{saving?'Сохраняем…':'Продолжить'} <ChevronRight/></button>}
+        {!checked ? <button className="primary" disabled={!choice||saving} onClick={verifyAnswer}>Проверить</button> : <button className="primary" disabled={saving} onClick={next}>{saving?'Сохраняем…':'Продолжить'} <ChevronRight/></button>}
       </section> : complete ? <section className="lesson center"><Medal size={50}/><h1>Урок завершён!</h1><p>Результат сохранён в твоём аккаунте.</p><div className="earned">Твой баланс: {p.xp} XP</div><button className="primary" onClick={()=>{setComplete(false);setTab('path')}}>К маршруту</button></section>
       : tab==='home' ? <>
         <section className="hero"><small>✦ ТВОЙ ПЕРСОНАЛЬНЫЙ ПРОГРЕСС</small><h1>Становись сильнее.<br/><em>Каждый день.</em></h1><p>Маленькие действия. Большие изменения.</p><button className="primary" onClick={()=>start(lessons.find(x=>!p.completed.includes(x.id))?.id||lessons[0].id)}><Play size={16}/> Продолжить путь</button><div className="hero-level">УРОВЕНЬ<b>{p.level}</b>ASCENDER</div></section>
