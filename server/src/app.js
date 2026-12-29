@@ -144,14 +144,14 @@ export function createApp({ pool, config }) {
         return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
       }
       const row = current.rows[0];
-      if (Number(row.hearts) <= 0) {
-        await client.query('COMMIT');
-        return res.status(423).json({ error: { code: 'HEARTS_EMPTY', message: 'Жизни закончились. Дождись восстановления.' }, heartsNextAt: row.hearts_next_at });
-      }
       const completed = Array.isArray(row.completed_lessons) ? row.completed_lessons : [];
       if (completed.includes(req.params.lessonId)) {
         await client.query('COMMIT');
         return res.json({ alreadyCompleted: true, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, heartsNextAt: row.hearts_next_at, level: getLevel(row.xp), completed, missions:buildMissions(row), achievements:buildAchievements(row) } });
+      }
+      if (Number(row.hearts) <= 0) {
+        await client.query('COMMIT');
+        return res.status(423).json({ error: { code: 'HEARTS_EMPTY', message: 'Жизни закончились. Дождись восстановления.' }, heartsNextAt: row.hearts_next_at });
       }
       const dates = await client.query("SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday");
       const { today, yesterday } = dates.rows[0];
