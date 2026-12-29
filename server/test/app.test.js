@@ -67,7 +67,7 @@ function fakePool() {
           }
           if (sql.includes('INSERT INTO league_score_events')) {
             const key=values[0]+':2026-12-28:'+values[1];
-            if (!leagueEvents.has(key)) { leagueEvents.set(key,{user_id:values[0],season_start:'2026-12-28',event_key:values[1],xp:values[2]}); const p=progress.get(values[0]); if (p) p.league_xp=(p.league_xp||0)+values[2]; }
+            if (!leagueEvents.has(key)) leagueEvents.set(key,{user_id:values[0],season_start:'2026-12-28',event_key:values[1],xp:values[2]});
             return { rows:[] };
           }
           if (sql.includes('INSERT INTO users')) {
