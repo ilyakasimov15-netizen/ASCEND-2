@@ -62,9 +62,9 @@ function fakePool() {
             const p=progress.get(values[0]);
             return { rows:p?[{completed_lessons:p.completed_lessons}]:[] };
           }
-          if (sql.includes('SELECT card_state, review_count FROM review_cards')) {
+          if (sql.includes('SELECT card_state, due_at, review_count FROM review_cards')) {
             const row=reviews.get(values[0]+':'+values[1]);
-            return { rows:row?[{card_state:row.card_state,review_count:row.review_count}]:[] };
+            return { rows:row?[{card_state:row.card_state,due_at:row.due_at,review_count:row.review_count}]:[] };
           }
           if (sql.includes('INSERT INTO review_cards')) {
             const key=values[0]+':'+values[1];
@@ -217,6 +217,10 @@ test('FSRS review API stores per-user card state and requires completed lessons'
   assert.equal(reviewed.body.review.rating, 'good');
   assert.equal(reviewed.body.review.reviewCount, 1);
   assert.ok(new Date(reviewed.body.review.dueAt).getTime() > Date.now());
+
+  const tooEarly = await request(app).post('/api/me/reviews/focus').set(auth).send({rating:'easy'});
+  assert.equal(tooEarly.status, 409);
+  assert.equal(tooEarly.body.error.code, 'REVIEW_NOT_DUE');
 
   const due = await request(app).get('/api/me/reviews').set(auth);
   assert.equal(due.status, 200);
