@@ -5,39 +5,42 @@ Independent personal-growth learning platform. This repository is separate from 
 ## Current foundation
 
 ### Frontend
-- React + TypeScript + Vite
-- Responsive desktop/mobile interface
-- Learning path with interactive multiple-choice lessons
-- Local demo progress: XP, levels, hearts and completed lessons
-- Dashboard, profile, learning path and leagues placeholder
+- React + TypeScript + Vite; responsive desktop/mobile UI.
+- Registration and login screens connected to the API.
+- Session token held in sessionStorage for this prototype.
+- Profile and progress loaded from PostgreSQL through the API.
+- Learning path with interactive multiple-choice lessons.
+- Lesson rewards and completed lessons persisted server-side; XP is calculated by the server.
+- Dashboard, profile and leagues placeholder.
 
-### Backend foundation
-- Express API with PostgreSQL
-- Registration and login endpoints
-- bcrypt password hashing
-- Short-lived JWT access tokens (15 minutes)
-- Authenticated profile/progress endpoint
-- Parameterized SQL queries, request validation, rate limiting, Helmet and CORS
-- Initial database migration and automated security unit tests
+### Backend
+- Express API + PostgreSQL.
+- Registration/login with bcrypt password hashing.
+- 15-minute JWT access tokens and authenticated profile route.
+- Server-owned lesson catalog and idempotent lesson-completion endpoint.
+- Parameterized SQL, validation, rate limiting, Helmet and CORS.
+- SQL migrations and automated API/security tests.
 
-## Run locally
+## Local setup
 
-Requirements: Node.js 22+ and PostgreSQL 15+.
+Requirements: Node.js 22+ and Docker Desktop.
 
 ```bash
 npm install
 cp .env.example .env
-# Set DATABASE_URL and a unique JWT_SECRET (32+ characters) in .env
-psql "$DATABASE_URL" -f server/migrations/001_initial.sql
+# Replace JWT_SECRET with a unique random value (32+ characters).
+docker compose up -d postgres
 npm run dev:api
 ```
 
-In another terminal:
+In a second terminal run `npm run dev`. Vite proxies `/api` to localhost:8787.
+
+For an existing local database created before migration 002, apply:
 ```bash
-npm run dev
+psql "$DATABASE_URL" -f server/migrations/002_learning_progress.sql
 ```
 
-Run checks:
+## Checks
 ```bash
 npm test
 npm run build
@@ -47,9 +50,10 @@ npm run build
 - `GET /api/health`
 - `POST /api/auth/register`
 - `POST /api/auth/login`
-- `GET /api/me` (Bearer access token)
+- `GET /api/me`
+- `POST /api/me/lessons/:lessonId/complete`
 
-See [server/README.md](server/README.md) for backend details.
+## Current limits
+The server lesson catalog currently contains `focus` (25 XP) and `body` (30 XP). The lesson endpoint validates the lesson ID and calculates XP server-side; lesson answer validation is not yet server-authoritative. The leagues screen is a placeholder. No production database or hosting has been provisioned.
 
-## Not production-ready yet
-No production database or hosting has been provisioned. Email verification, refresh-token rotation, password reset, account deletion, audit logging, full learning persistence, social features, payments, admin tooling and AI integration remain future stages. Never commit real secrets. Production deployment requires separate approval.
+Before production: replace sessionStorage bearer tokens with Secure/HttpOnly/SameSite cookies and refresh-token rotation, add CSRF protection, email verification, password reset, account deletion, audit logs, monitoring, full lesson/answer validation, and a reviewed deployment configuration. Never commit real secrets. Production deployment requires separate approval.
