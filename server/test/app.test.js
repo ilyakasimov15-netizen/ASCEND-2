@@ -94,17 +94,19 @@ test('server awards lesson XP once and prevents duplicate reward', async () => {
   const app = createApp({ pool: fakePool(), config });
   const registered = await request(app).post('/api/auth/register').send({email:'learner@example.com',password:'StrongPass123'});
   const auth = { Authorization:'Bearer '+registered.body.accessToken };
-  const first = await request(app).post('/api/me/lessons/focus/complete').set(auth);
+  const first = await request(app).post('/api/me/lessons/focus/complete').set(auth).send({answers:['Одна приоритетная задача','Короткий временной блок']});
   assert.equal(first.status, 200);
   assert.equal(first.body.awardedXp, 25);
   assert.equal(first.body.progress.xp, 25);
   assert.deepEqual(first.body.progress.completed, ['focus']);
 
-  const duplicate = await request(app).post('/api/me/lessons/focus/complete').set(auth);
+  const duplicate = await request(app).post('/api/me/lessons/focus/complete').set(auth).send({answers:['Одна приоритетная задача','Короткий временной блок']});
   assert.equal(duplicate.status, 200);
   assert.equal(duplicate.body.alreadyCompleted, true);
   assert.equal(duplicate.body.progress.xp, 25);
 
+  const invalidAnswers = await request(app).post('/api/me/lessons/body/complete').set(auth).send({answers:['Неправильный ответ']});
+  assert.equal(invalidAnswers.status, 422);
   const unknown = await request(app).post('/api/me/lessons/unknown/complete').set(auth);
   assert.equal(unknown.status, 404);
 });
