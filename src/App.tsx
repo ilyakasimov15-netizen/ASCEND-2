@@ -15,6 +15,8 @@ export default function App() {
   const [lessonId,setLessonId] = useState<string|null>(null);
   const [step,setStep] = useState(0);
   const [choice,setChoice] = useState('');
+  const [multiSelections,setMultiSelections] = useState<string[]>([]);
+  const [orderSelections,setOrderSelections] = useState<string[]>([]);
   const [answers,setAnswers] = useState<string[]>([]);
   const [checked,setChecked] = useState(false);
   const [correct,setCorrect] = useState(false);
@@ -88,10 +90,10 @@ export default function App() {
   }
   function start(id:string) {
     if (p.hearts <= 0) { setError('Жизни закончились. Следующая восстановится через '+formatCountdown(p.heartsNextAt, clock)+'.'); return; }
-    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false); setComplete(false); setReviewMode(false); setReviewAwaitingRating(false); setTab('home'); setError('');
+    setLessonId(id); setStep(0); setChoice(''); setMultiSelections([]); setOrderSelections([]); setAnswers([]); setChecked(false); setComplete(false); setReviewMode(false); setReviewAwaitingRating(false); setTab('home'); setError('');
   }
   function startReview(id:string) {
-    setLessonId(id); setStep(0); setChoice(''); setAnswers([]); setChecked(false);
+    setLessonId(id); setStep(0); setChoice(''); setMultiSelections([]); setOrderSelections([]); setAnswers([]); setChecked(false);
     setComplete(false); setReviewMode(true); setReviewAwaitingRating(false); setTab('home'); setError('');
   }
 
@@ -110,11 +112,41 @@ export default function App() {
 
   const lesson = lessons.find(x => x.id === lessonId);
   const ex = lesson?.exercises[step];
+  const canVerify = ex?.kind === 'multi' ? multiSelections.length > 0
+    : ex?.kind === 'order' ? orderSelections.length === ex.options.length
+    : Boolean(choice.trim());
+
+  function toggleMulti(option:string) {
+    setMultiSelections(previous => {
+      const next = previous.includes(option) ? previous.filter(item => item !== option) : [...previous, option];
+      setChoice(JSON.stringify(ex?.options.filter(item => next.includes(item)) || []));
+      return next;
+    });
+  }
+
+  function chooseOrder(option:string) {
+    setOrderSelections(previous => {
+      if (previous.includes(option) || !ex || previous.length >= ex.options.length) return previous;
+      const next = [...previous, option];
+      setChoice(JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function resetExerciseInput() {
+    setChoice('');
+    setMultiSelections([]);
+    setOrderSelections([]);
+  }
+
+  function normalizeInput(value:string) {
+    return value.trim().toLocaleLowerCase('ru').replace(/[.!?]/g, '');
+  }
 
   async function verifyAnswer() {
-    if (!ex || !choice || saving) return;
+    if (!ex || !canVerify || saving) return;
     if (!reviewMode && p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
-    const isCorrect = choice === ex.answer;
+    const isCorrect = ex.kind === 'fill' ? normalizeInput(choice) === normalizeInput(ex.answer) : choice === ex.answer;
     setCorrect(isCorrect); setChecked(true);
     if (isCorrect) setAnswers(previous => { const next=[...previous]; next[step]=choice; return next; });
     if (!isCorrect && !reviewMode) {
@@ -129,7 +161,7 @@ export default function App() {
     if (!lesson || saving) return;
     if (!reviewMode && p.hearts <= 0) { setError('Жизни закончились. Подожди восстановления.'); return; }
     if (step + 1 < lesson.exercises.length) {
-      setStep(step+1); setChoice(''); setChecked(false); return;
+      setStep(step+1); resetExerciseInput(); setChecked(false); return;
     }
     if (reviewMode) { setReviewAwaitingRating(true); return; }
     setSaving(true); setError('');
