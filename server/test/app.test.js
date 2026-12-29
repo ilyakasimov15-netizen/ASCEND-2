@@ -106,6 +106,7 @@ function fakePool() {
           if (sql.includes('SELECT CURRENT_DATE::text')) return { rows:[{today:'2026-01-02',yesterday:'2026-01-01'}] };
           if (sql.includes('UPDATE user_progress SET xp =')) {
             const p=progress.get(values[0]);
+            p.league_xp=(p.league_xp||0)+(values[6]-p.daily_xp_earned);
             Object.assign(p,{xp:values[1],streak:values[2],hearts:Math.min(5,p.hearts+1),hearts_next_at:p.hearts+1>=5?null:p.hearts_next_at,level:values[3],completed_lessons:JSON.parse(values[4]),last_activity_date:'2026-01-02',daily_mission_date:'2026-01-02',daily_lessons_completed:values[5],daily_xp_earned:values[6],daily_mission_claims:JSON.parse(values[7])});
             return { rows:[{...p}] };
           }
@@ -116,7 +117,6 @@ function fakePool() {
     }
   };
   pool.setHearts = (userId, hearts) => { const p=progress.get(userId); if (p) p.hearts=hearts; };
-  pool.getLeagueEvents = () => [...leagueEvents.values()];
   return pool;
 }
 
@@ -270,8 +270,6 @@ test('weekly league assigns private divisions and ranks server-awarded lesson XP
     answers:['Одна приоритетная задача','Короткий временной блок']
   });
   assert.equal(completed.status,200);
-  assert.equal(pool.getLeagueEvents().length,1);
-  assert.equal(pool.getLeagueEvents()[0].xp,25);
 
   const boardOne = await request(app).get('/api/me/league').set(authOne);
   const boardTwo = await request(app).get('/api/me/league').set(authTwo);
