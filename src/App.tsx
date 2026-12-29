@@ -1,4 +1,129 @@
-import{useState,type ReactNode}from'react';import{Activity,Brain,Briefcase,Flame,Heart,House,Medal,Play,Target,Trophy,Zap,ChevronRight,Sparkles}from'lucide-react';import{lessons}from'./data/course';import{finish,load,save}from'./engines/progress';
-type Tab='home'|'path'|'leagues'|'profile';
-export default function App(){const[p,setP]=useState(load),[tab,setTab]=useState<Tab>('home'),[lessonId,setLessonId]=useState<string|null>(null),[step,setStep]=useState(0),[choice,setChoice]=useState(''),[checked,setChecked]=useState(false),[correct,setCorrect]=useState(false),[complete,setComplete]=useState(false);const lesson=lessons.find(x=>x.id===lessonId),ex=lesson?.exercises[step];function update(v:typeof p){setP(v);save(v)}function start(id:string){setLessonId(id);setStep(0);setChoice('');setChecked(false);setComplete(false);setTab('home')}function verify(){if(!ex||!choice)return;const ok=choice===ex.answer;setCorrect(ok);setChecked(true);if(!ok)update({...p,hearts:Math.max(0,p.hearts-1)})}function next(){if(!lesson)return;if(step+1<lesson.exercises.length){setStep(step+1);setChoice('');setChecked(false)}else{update(finish(p,lesson.id,lesson.xp));setLessonId(null);setComplete(true)}}const nav=[['home','Главная',House],['path','Мой путь',Target],['leagues','Лиги',Trophy],['profile','Профиль',Activity]] as const;return <div className="app"><aside className="side"><div className="brand"><b>A</b><span>ASCEND <i>2</i><small>PERSONAL GROWTH OS</small></span></div><label>ПРОСТРАНСТВО</label>{nav.map(([id,n,I])=><button className={tab===id?'nav active':'nav'} onClick={()=>{setTab(id);setLessonId(null);setComplete(false)}} key={id}><I size={18}/>{n}</button>)}<div className="mentor"><Sparkles/> <span><b>AIRA</b><small>Твой AI-наставник</small></span></div></aside><main><header><small>ТВОЁ РАЗВИТИЕ / {tab.toUpperCase()}</small><div className="stats"><span><Flame/> {p.streak}</span><span><Zap/> {p.xp} XP</span><span><Heart/> {p.hearts}</span><b className="avatar">P</b></div></header>{lesson&&ex?<section className="lesson"><button className="back" onClick={()=>setLessonId(null)}>← Выйти из урока</button><div className="progress"><span style={{width:((step+1)/lesson.exercises.length*100)+'%'}}/></div><small>УРОК · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p><div className="options">{ex.options.map(o=><button disabled={checked} className={choice===o?'chosen':'option'} onClick={()=>setChoice(o)} key={o}>{o}<ChevronRight/></button>)}</div>{checked&&<div className={correct?'good':'bad'}><b>{correct?'Верно!':'Попробуй ещё раз в следующий раз.'}</b><p>{correct?'Отличная работа.':ex.hint}</p></div>}<button className="primary" disabled={!choice||checked} onClick={verify}>Проверить</button>{checked&&<button className="primary" onClick={next}>Продолжить <ChevronRight/></button>}</section>:complete?<section className="lesson center"><Medal size={50}/><h1>Урок завершён!</h1><p>Ты получил награду и сделал ещё один шаг вперёд.</p><button className="primary" onClick={()=>{setComplete(false);setTab('path')}}>К маршруту</button></section>:tab==='home'?<><section className="hero"><small>✦ ТВОЙ ПЕРСОНАЛЬНЫЙ ПРОГРЕСС</small><h1>Становись сильнее.<br/><em>Каждый день.</em></h1><p>Маленькие действия. Большие изменения.</p><button className="primary" onClick={()=>start(lessons.find(x=>!p.completed.includes(x.id))?.id||lessons[0].id)}><Play size={16}/> Продолжить путь</button><div className="hero-level">УРОВЕНЬ<b>{p.level}</b>ASCENDER</div></section><h2>Твой прогресс</h2><section className="metrics"><article><Zap/><small>ОПЫТ</small><b>{p.xp} XP</b><div className="bar"><span style={{width:(p.xp%100)+'%'}}/></div></article><article><Flame/><small>СЕРИЯ</small><b>{p.streak} дней</b><p>Не прерывай ритм</p></article><article><Medal/><small>УРОКИ</small><b>{p.completed.length}/{lessons.length}</b><p>Завершено</p></article></section><h2>Направления развития</h2><section className="tracks"><Track icon={<Brain/>} name="Интеллект" detail="Мышление, память и фокус" color="violet"/><Track icon={<Activity/>} name="Физическая форма" detail="Сила и выносливость" color="teal"/><Track icon={<Briefcase/>} name="Карьера" detail="Навыки и рост" color="gold"/><Track icon={<Target/>} name="Самодисциплина" detail="Привычки и эффективность" color="coral"/></section><section className="aira"><Sparkles/><div><small>AIRA · ТВОЙ НАСТАВНИК</small><b>Готова помочь тебе расти</b><p>Персональные рекомендации появятся после подключения AI Engine.</p></div></section></>:tab==='path'?<><h1>Твой маршрут</h1><p>Проходи короткие уроки и открывай новые этапы.</p>{lessons.map((l,i)=><article className="pathcard" key={l.id}><b className="number">{p.completed.includes(l.id)?'✓':i+1}</b><div><small>{l.area} · Уровень 1</small><h3>{l.title}</h3><p>{l.exercises.length} упражнения · {l.xp} XP</p></div><button className="primary" onClick={()=>start(l.id)}>Начать</button></article>)}</>:tab==='leagues'?<><h1>Лиги</h1><div className="empty"><Trophy size={40}/><h3>Лиги готовятся к запуску</h3><p>Рейтинги, сезоны и дивизионы появятся после подключения backend.</p></div></>:<><h1>Профиль</h1><div className="profile"><b className="avatar">P</b><div><h3>Участник ASCEND</h3><p>Уровень {p.level} · Ascender</p></div></div><section className="metrics"><article><small>ОПЫТ</small><b>{p.xp} XP</b></article><article><small>СЕРИЯ</small><b>{p.streak} дней</b></article><article><small>УРОКИ</small><b>{p.completed.length}</b></article></section></>}</main></div>}
-function Track({icon,name,detail,color}:{icon:ReactNode;name:string;detail:string;color:string}){return <article className="track"><span className={'trackicon '+color}>{icon}</span><div><b>{name}</b><small>{detail}</small></div></article>}
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Activity, Brain, Briefcase, Flame, Heart, House, Medal, Play, Target, Trophy, Zap, ChevronRight, Sparkles, LogOut, LoaderCircle } from 'lucide-react';
+import { lessons } from './data/course';
+import { api, clearToken, getToken, setToken, type ServerProgress, type User } from './api';
+
+type Tab = 'home' | 'path' | 'leagues' | 'profile';
+type Progress = ServerProgress;
+const emptyProgress: Progress = { xp:0, streak:0, hearts:5, level:1, completed:[] };
+
+export default function App() {
+  const [user,setUser] = useState<User|null>(null);
+  const [p,setP] = useState<Progress>(emptyProgress);
+  const [booting,setBooting] = useState(true);
+  const [tab,setTab] = useState<Tab>('home');
+  const [lessonId,setLessonId] = useState<string|null>(null);
+  const [step,setStep] = useState(0);
+  const [choice,setChoice] = useState('');
+  const [checked,setChecked] = useState(false);
+  const [correct,setCorrect] = useState(false);
+  const [complete,setComplete] = useState(false);
+  const [saving,setSaving] = useState(false);
+  const [error,setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    if (!getToken()) { setBooting(false); return () => { alive=false; }; }
+    api.me().then(data => {
+      if (!alive) return;
+      setUser(data.user); setP(data.progress);
+    }).catch(err => {
+      if (!alive) return;
+      clearToken(); setError(err.message || 'Сессия завершена. Войди снова.');
+    }).finally(() => { if (alive) setBooting(false); });
+    return () => { alive=false; };
+  }, []);
+
+  function acceptSession(data: {user:User;accessToken:string;progress?:Progress}) {
+    setToken(data.accessToken); setUser(data.user);
+    if (data.progress) setP(data.progress);
+    setError(''); setTab('home');
+  }
+  function logout() {
+    clearToken(); setUser(null); setP(emptyProgress); setLessonId(null); setComplete(false); setError('');
+  }
+  function start(id:string) {
+    setLessonId(id); setStep(0); setChoice(''); setChecked(false); setComplete(false); setTab('home'); setError('');
+  }
+  const lesson = lessons.find(x => x.id === lessonId);
+  const ex = lesson?.exercises[step];
+
+  async function next() {
+    if (!lesson || saving) return;
+    if (step + 1 < lesson.exercises.length) {
+      setStep(step+1); setChoice(''); setChecked(false); return;
+    }
+    setSaving(true); setError('');
+    try {
+      const result = await api.completeLesson(lesson.id);
+      setP(result.progress);
+      setLessonId(null); setComplete(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить урок.');
+    } finally { setSaving(false); }
+  }
+
+  if (booting) return <div className="auth-screen"><div className="auth-card"><div className="auth-mark">A</div><LoaderCircle className="spin"/><p>Загружаем твой профиль…</p></div></div>;
+  if (!user) return <AuthScreen onAuthenticated={acceptSession} initialError={error} />;
+
+  const nav = [['home','Главная',House],['path','Мой путь',Target],['leagues','Лиги',Trophy],['profile','Профиль',Activity]] as const;
+  return <div className="app">
+    <aside className="side">
+      <div className="brand"><b>A</b><span>ASCEND <i>2</i><small>PERSONAL GROWTH OS</small></span></div>
+      <label>ПРОСТРАНСТВО</label>
+      {nav.map(([id,n,I])=><button className={tab===id?'nav active':'nav'} onClick={()=>{setTab(id);setLessonId(null);setComplete(false);setError('')}} key={id}><I size={18}/>{n}</button>)}
+      <div className="mentor"><Sparkles/><span><b>AIRA</b><small>Твой AI-наставник</small></span></div>
+    </aside>
+    <main>
+      <header><small>ТВОЁ РАЗВИТИЕ / {tab.toUpperCase()}</small><div className="stats"><span><Flame/> {p.streak}</span><span><Zap/> {p.xp} XP</span><span><Heart/> {p.hearts}</span><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><button className="logout" onClick={logout} title="Выйти"><LogOut size={16}/></button></div></header>
+      {error && <div className="notice-error" role="alert">{error}</div>}
+      {lesson&&ex ? <section className="lesson">
+        <button className="back" onClick={()=>setLessonId(null)}>← Выйти из урока</button>
+        <div className="progress"><span style={{width:((step+1)/lesson.exercises.length*100)+'%'}}/></div>
+        <small>УРОК · {step+1} ИЗ {lesson.exercises.length}</small><h1>{ex.prompt}</h1><p>Выбери правильный ответ.</p>
+        <div className="options">{ex.options.map(o=><button disabled={checked} className={choice===o?'chosen':'option'} onClick={()=>setChoice(o)} key={o}>{o}<ChevronRight/></button>)}</div>
+        {checked&&<div className={correct?'good':'bad'}><b>{correct?'Верно!':'Пока не совсем.'}</b><p>{correct?'Отличная работа.':'Подсказка: '+ex.hint}</p></div>}
+        {!checked ? <button className="primary" disabled={!choice} onClick={()=>{setCorrect(choice===ex.answer);setChecked(true)}}>Проверить</button> : <button className="primary" disabled={saving} onClick={next}>{saving?'Сохраняем…':'Продолжить'} <ChevronRight/></button>}
+      </section> : complete ? <section className="lesson center"><Medal size={50}/><h1>Урок завершён!</h1><p>Результат сохранён в твоём аккаунте.</p><div className="earned">Твой баланс: {p.xp} XP</div><button className="primary" onClick={()=>{setComplete(false);setTab('path')}}>К маршруту</button></section>
+      : tab==='home' ? <>
+        <section className="hero"><small>✦ ТВОЙ ПЕРСОНАЛЬНЫЙ ПРОГРЕСС</small><h1>Становись сильнее.<br/><em>Каждый день.</em></h1><p>Маленькие действия. Большие изменения.</p><button className="primary" onClick={()=>start(lessons.find(x=>!p.completed.includes(x.id))?.id||lessons[0].id)}><Play size={16}/> Продолжить путь</button><div className="hero-level">УРОВЕНЬ<b>{p.level}</b>ASCENDER</div></section>
+        <h2>Твой прогресс</h2><section className="metrics"><article><Zap/><small>ОПЫТ</small><b>{p.xp} XP</b><div className="bar"><span style={{width:(p.xp%100)+'%'}}/></div></article><article><Flame/><small>СЕРИЯ</small><b>{p.streak} дней</b><p>Не прерывай ритм</p></article><article><Medal/><small>УРОКИ</small><b>{p.completed.length}/{lessons.length}</b><p>Завершено</p></article></section>
+        <h2>Направления развития</h2><section className="tracks"><Track icon={<Brain/>} name="Интеллект" detail="Мышление, память и фокус" color="violet"/><Track icon={<Activity/>} name="Физическая форма" detail="Сила и выносливость" color="teal"/><Track icon={<Briefcase/>} name="Карьера" detail="Навыки и рост" color="gold"/><Track icon={<Target/>} name="Самодисциплина" detail="Привычки и эффективность" color="coral"/></section>
+        <section className="aira"><Sparkles/><div><small>AIRA · ТВОЙ НАСТАВНИК</small><b>Готова помочь тебе расти</b><p>Персональные рекомендации появятся после подключения AI Engine.</p></div></section>
+      </> : tab==='path' ? <>
+        <h1>Твой маршрут</h1><p>Проходи короткие уроки и открывай новые этапы.</p>
+        {lessons.map((l,i)=><article className="pathcard" key={l.id}><b className="number">{p.completed.includes(l.id)?'✓':i+1}</b><div><small>{l.area} · Уровень 1</small><h3>{l.title}</h3><p>{l.exercises.length} упражнения · {l.xp} XP</p></div><button className="primary" onClick={()=>start(l.id)}>{p.completed.includes(l.id)?'Повторить':'Начать'}</button></article>)}
+      </> : tab==='leagues' ? <><h1>Лиги</h1><div className="empty"><Trophy size={40}/><h3>Лиги готовятся к запуску</h3><p>Рейтинги, сезоны и дивизионы появятся на следующем этапе.</p></div></>
+      : <><h1>Профиль</h1><div className="profile"><b className="avatar">{user.email.slice(0,1).toUpperCase()}</b><div><h3>{user.email}</h3><p>Уровень {p.level} · Ascender</p></div></div><section className="metrics"><article><small>ОПЫТ</small><b>{p.xp} XP</b></article><article><small>СЕРИЯ</small><b>{p.streak} дней</b></article><article><small>УРОКИ</small><b>{p.completed.length}</b></article></section></>}
+    </main>
+  </div>;
+}
+
+function AuthScreen({onAuthenticated,initialError}:{onAuthenticated:(data:{user:User;accessToken:string;progress?:Progress})=>void;initialError:string}) {
+  const [mode,setMode]=useState<'login'|'register'>('login');
+  const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
+  const [busy,setBusy]=useState(false); const [error,setError]=useState(initialError);
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const result=mode==='register'?await api.register(email,password):await api.login(email,password);
+      const profile=await api.meAfterAuth(result.accessToken);
+      onAuthenticated({...result,progress:profile.progress});
+    } catch(err) { setError(err instanceof Error?err.message:'Не удалось выполнить вход.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="auth-screen"><form className="auth-card" onSubmit={submit}>
+    <div className="auth-mark">A</div><div className="eyebrow">PERSONAL GROWTH OS</div>
+    <h1>{mode==='login'?'С возвращением':'Создай аккаунт'}</h1><p>{mode==='login'?'Войди, чтобы продолжить свой путь.':'Твой прогресс будет сохраняться в аккаунте.'}</p>
+    <label htmlFor="auth-email">EMAIL</label><input id="auth-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/>
+    <label htmlFor="auth-password">ПАРОЛЬ</label><input id="auth-password" type="password" autoComplete={mode==='login'?'current-password':'new-password'} required minLength={mode==='login'?1:10} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==='login'?'Твой пароль':'Минимум 10 символов'}/>
+    {mode==='register'&&<small className="password-note">Нужны заглавная и строчная буквы и цифра.</small>}
+    {error&&<div className="notice-error" role="alert">{error}</div>}
+    <button className="primary auth-submit" disabled={busy}>{busy?<><LoaderCircle className="spin"/> Подключаем…</>:mode==='login'?'Войти':'Зарегистрироваться'}</button>
+    <button type="button" className="auth-switch" onClick={()=>{setMode(mode==='login'?'register':'login');setError('')}}>{mode==='login'?'Нет аккаунта? Создать':'Уже есть аккаунт? Войти'}</button>
+  </form></div>;
+}
+
+function Track({icon,name,detail,color}:{icon:ReactNode;name:string;detail:string;color:string}) {
+  return <article className="track"><span className={'trackicon '+color}>{icon}</span><div><b>{name}</b><small>{detail}</small></div></article>;
+}
