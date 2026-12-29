@@ -51,7 +51,7 @@ function fakePool() {
             const row=leagueMemberships.get(values[0]+':'+values[1]);
             return { rows:row?[{division_no:row.division_no,tier_no:row.tier_no,tier_change:row.tier_change||0}]:[] };
           }
-          if (sql.includes('WITH standings AS')) return { rows:previousStandings.has(values[1])?[previousStandings.get(values[1])]:[] };
+          if (sql.includes('standings AS')) return { rows:previousStandings.has(values[1])?[previousStandings.get(values[1])]:[] };
           if (sql.includes('FROM generate_series(1, 10000)')) return { rows:[{division_no:1}] };
           if (sql.includes('INSERT INTO league_memberships')) {
             const key=values[0]+':'+values[1];
