@@ -11,9 +11,9 @@
 4. Install dependencies: `npm install`.
 5. Start API: `npm run dev:api`; run frontend separately with `npm run dev`.
 
-The PostgreSQL container applies migrations 001–004 automatically on its first start with an empty volume. For an existing database, apply each migration that has not yet been run, in order. In particular, apply migrations 003 and 004 before starting this version of the API:
+The PostgreSQL container applies migrations 001–005 automatically on its first start with an empty volume. For an existing database, apply each migration that has not yet been run, in order. In particular, apply migrations 003, 004 and 005 before starting this version of the API:
 `psql "$DATABASE_URL" -f server/migrations/003_gamification.sql`
-`psql "$DATABASE_URL" -f server/migrations/004_hearts_regeneration.sql`.
+`psql "$DATABASE_URL" -f server/migrations/004_hearts_regeneration.sql`\n`psql "$DATABASE_URL" -f server/migrations/005_review_cards.sql`.
 
 ## Endpoints
 - `GET /api/health` — API and database health.
@@ -21,7 +21,7 @@ The PostgreSQL container applies migrations 001–004 automatically on its first
 - `POST /api/auth/login` — issue 15-minute access token.
 - `GET /api/me` — current account and server progress; requires Bearer token.
 - `POST /api/me/answers/incorrect` — decrement hearts after an incorrect answer.
-- `POST /api/me/lessons/:lessonId/complete` — validate submitted answers and award server-calculated XP.
+- `POST /api/me/lessons/:lessonId/complete` — validate submitted answers and award server-calculated XP.\n- `GET /api/me/reviews` — list due review cards for the authenticated user.\n- `POST /api/me/reviews/:lessonId` — submit an FSRS rating (`again`, `hard`, `good`, `easy`) for a completed lesson.
 
 The initial server lesson catalog contains `focus` (25 XP; two answer checks) and `body` (30 XP; one answer check). Duplicate lesson completion does not award XP twice. Daily streak changes are calculated using the database date.
 
@@ -41,3 +41,10 @@ Migration `003_gamification.sql` adds the daily mission counters and claim ledge
 ## Hearts recovery
 
 Hearts recover automatically at one heart per 30 minutes, up to five. `GET /api/me` refreshes the server-side balance and returns `heartsNextAt`; the frontend displays a countdown and refreshes the profile when it reaches zero. The server remains authoritative and rejects lesson completion while the account has zero hearts. Existing databases must apply `004_hearts_regeneration.sql` once before using the updated API.
+
+
+## Personalized review scheduling
+
+The API uses the MIT-licensed `ts-fsrs@5.2.0` package to schedule review intervals. A user can only review a lesson already present in their server-owned completed lesson list. The server loads the saved card state, calculates the next interval and stores the updated state in `review_cards`; clients never submit or control scheduler state. Review submissions do not award XP or consume hearts.
+
+Migration `005_review_cards.sql` creates per-user, per-lesson review state and a due-date index. The migration file is committed but must be applied to an existing database before using these endpoints. It is not run automatically against any existing or production database.
