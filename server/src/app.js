@@ -205,7 +205,7 @@ export function createApp({ pool, config }) {
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(season_start)]);
         const slot = await client.query(
           `SELECT candidate.division_no
-           FROM generate_series(1, 1000) AS candidate(division_no)
+           FROM generate_series(1, 10000) AS candidate(division_no)
            LEFT JOIN league_memberships members
              ON members.season_start = $1 AND members.division_no = candidate.division_no
            GROUP BY candidate.division_no
@@ -214,7 +214,8 @@ export function createApp({ pool, config }) {
            LIMIT 1`,
           [season_start]
         );
-        const divisionNo = slot.rows[0]?.division_no || 1;
+        if (!slot.rows[0]) throw new Error('No available league division slot');
+        const divisionNo = Number(slot.rows[0].division_no);
         await client.query(
           'INSERT INTO league_memberships (user_id, season_start, division_no) VALUES ($1, $2, $3) ON CONFLICT (user_id, season_start) DO NOTHING',
           [req.auth.userId, season_start, divisionNo]
