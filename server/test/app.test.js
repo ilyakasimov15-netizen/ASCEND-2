@@ -116,6 +116,7 @@ function fakePool() {
     }
   };
   pool.setHearts = (userId, hearts) => { const p=progress.get(userId); if (p) p.hearts=hearts; };
+  pool.getLeagueEvents = () => [...leagueEvents.values()];
   return pool;
 }
 
@@ -258,7 +259,8 @@ test('FSRS review API stores per-user card state and requires completed lessons'
 
 
 test('weekly league assigns private divisions and ranks server-awarded lesson XP', async () => {
-  const app = createApp({ pool: fakePool(), config });
+  const pool = fakePool();
+  const app = createApp({ pool, config });
   const first = await request(app).post('/api/auth/register').send({email:'league-one@example.com',password:'StrongPass123'});
   const second = await request(app).post('/api/auth/register').send({email:'league-two@example.com',password:'StrongPass123'});
   const authOne = { Authorization:'Bearer '+first.body.accessToken };
@@ -268,6 +270,8 @@ test('weekly league assigns private divisions and ranks server-awarded lesson XP
     answers:['Одна приоритетная задача','Короткий временной блок']
   });
   assert.equal(completed.status,200);
+  assert.equal(pool.getLeagueEvents().length,1);
+  assert.equal(pool.getLeagueEvents()[0].xp,25);
 
   const boardOne = await request(app).get('/api/me/league').set(authOne);
   const boardTwo = await request(app).get('/api/me/league').set(authTwo);
