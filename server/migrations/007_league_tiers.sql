@@ -14,3 +14,10 @@ ALTER TABLE league_memberships
 
 CREATE INDEX IF NOT EXISTS league_memberships_tier_division_idx
   ON league_memberships (season_start, tier_no, division_no, joined_at);
+
+ALTER TABLE league_memberships
+  ADD COLUMN IF NOT EXISTS tier_change SMALLINT NOT NULL DEFAULT 0;
+
+ALTER TABLE league_memberships
+  ADD CONSTRAINT league_memberships_tier_change_check
+  CHECK (tier_change BETWEEN -1 AND 1);
