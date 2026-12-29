@@ -4,6 +4,8 @@ export type Mission = {id:string;title:string;description:string;target:number;r
 export type Achievement = {id:string;title:string;description:string;unlocked:boolean};
 export type ServerProgress = { xp:number; streak:number; hearts:number; heartsNextAt?:string|null; level:number; completed:string[]; missions?:Mission[]; achievements?:Achievement[] };
 export type ReviewRating = 'again'|'hard'|'good'|'easy';
+export type LeagueMember = {rank:number;userId:string;displayName:string;xp:number;isCurrentUser:boolean};
+export type LeagueBoard = {season:{startsAt:string;endsAt:string};division:{number:number;name:string};leaderboard:LeagueMember[];currentUser:LeagueMember|null};
 export type ReviewCard = {lessonId:string;dueAt:string;reviewCount:number;state:Record<string,unknown>|null};
 export type AuthResponse = { user:User; accessToken:string; tokenType:'Bearer'; expiresIn:number };
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -34,6 +36,7 @@ export const api = {
   me: () => request<{user:User;progress:ServerProgress}>('/api/me'),
   incorrectAnswer: () => request<{progress:ServerProgress}>('/api/me/answers/incorrect',{method:'POST'}),
   completeLesson: (lessonId:string, answers:string[]) => request<{alreadyCompleted:boolean;awardedXp?:number;missionBonus?:number;progress:ServerProgress}>(`/api/me/lessons/${encodeURIComponent(lessonId)}/complete`,{method:'POST',body:JSON.stringify({answers})}),
+  league: () => request<LeagueBoard>('/api/me/league'),
   reviewQueue: () => request<{reviews:ReviewCard[]}>('/api/me/reviews'),
   submitReview: (lessonId:string,rating:ReviewRating) => request<{review:ReviewCard&{rating:ReviewRating}}>('/api/me/reviews/'+encodeURIComponent(lessonId),{method:'POST',body:JSON.stringify({rating})})
 };
