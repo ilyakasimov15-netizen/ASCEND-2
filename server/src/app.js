@@ -2,6 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
+import { z } from 'zod';
 import { registerSchema, loginSchema, hashPassword, verifyPassword, signAccessToken } from './security.js';
 import { requireAuth } from './auth-middleware.js';
 import { lessonCatalog, getLevel, normalizeAnswer } from './learning.js';
