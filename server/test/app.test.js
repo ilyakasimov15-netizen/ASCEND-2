@@ -275,7 +275,7 @@ test('weekly league assigns private divisions and ranks server-awarded lesson XP
   assert.equal(boardTwo.status,200);
   assert.equal(boardOne.body.division.number,1);
   assert.equal(boardTwo.body.division.number,1);
-  assert.equal(boardOne.body.leaderboard.length,2);
+  assert.equal(boardTwo.body.leaderboard.length,2);
   assert.equal(boardOne.body.currentUser.rank,1);
   assert.equal(boardOne.body.currentUser.xp,25);
   assert.equal(boardTwo.body.currentUser.rank,2);
