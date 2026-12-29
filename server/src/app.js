@@ -97,12 +97,12 @@ export function createApp({ pool, config }) {
   app.post('/api/me/answers/incorrect', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     try {
       const result = await pool.query(
-        'UPDATE user_progress SET hearts = GREATEST(0, hearts - 1), updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons',
+        'UPDATE user_progress SET hearts = GREATEST(0, hearts - 1), updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims',
         [req.auth.userId]
       );
       if (!result.rows[0]) return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
       const p = result.rows[0];
-      return res.json({ progress: { xp:p.xp, streak:p.streak, hearts:p.hearts, level:p.level, completed:p.completed_lessons || [] } });
+      return res.json({ progress: { xp:p.xp, streak:p.streak, hearts:p.hearts, level:p.level, completed:p.completed_lessons || [], missions:buildMissions(p), achievements:buildAchievements(p) } });
     } catch (error) { return next(error); }
   });
 
@@ -125,7 +125,7 @@ export function createApp({ pool, config }) {
       const completed = Array.isArray(row.completed_lessons) ? row.completed_lessons : [];
       if (completed.includes(req.params.lessonId)) {
         await client.query('COMMIT');
-        return res.json({ alreadyCompleted: true, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, level: getLevel(row.xp), completed } });
+        return res.json({ alreadyCompleted: true, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, level: getLevel(row.xp), completed, missions:buildMissions(row), achievements:buildAchievements(row) } });
       }
       const dates = await client.query("SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday");
       const { today, yesterday } = dates.rows[0];
