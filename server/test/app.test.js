@@ -111,6 +111,18 @@ test('server awards lesson XP once and prevents duplicate reward', async () => {
   assert.equal(unknown.status, 404);
 });
 
+test('expanded learning catalog validates a new lesson and awards XP', async () => {
+  const app = createApp({ pool: fakePool(), config });
+  const registered = await request(app).post('/api/auth/register').send({email:'memory@example.com',password:'StrongPass123'});
+  const auth = { Authorization:'Bearer '+registered.body.accessToken };
+  const completed = await request(app).post('/api/me/lessons/memory/complete').set(auth).send({
+    answers:['Повторять с интервалами','Могу ли объяснить её своими словами']
+  });
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.awardedXp, 25);
+  assert.deepEqual(completed.body.progress.completed, ['memory']);
+});
+
 test('incorrect answers reduce hearts on the server', async () => {
   const app = createApp({ pool: fakePool(), config });
   const registered = await request(app).post('/api/auth/register').send({email:'hearts@example.com',password:'StrongPass123'});
