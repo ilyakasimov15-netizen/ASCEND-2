@@ -57,7 +57,7 @@ function fakePool() {
             return { rows:[] };
           }
           if (sql.includes('FROM league_memberships members')) {
-            const rows=[...leagueMemberships.values()].filter(m=>m.season_start===values[0]&&m.division_no===values[1]).map(m=>{
+            const rows=[...leagueMemberships.values()].filter(m=>String(m.season_start).slice(0,10)===String(values[0]).slice(0,10)&&Number(m.division_no)===Number(values[1])).map(m=>{
               const xp=[...leagueEvents.values()].filter(e=>e.user_id===m.user_id&&e.season_start===m.season_start).reduce((sum,e)=>sum+e.xp,0);
               return {user_id:m.user_id,xp,joined_at:m.joined_at};
             }).sort((a,b)=>b.xp-a.xp||new Date(a.joined_at)-new Date(b.joined_at)).slice(0,30);
