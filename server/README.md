@@ -13,7 +13,9 @@
 
 The PostgreSQL container applies migrations 001–006 automatically on its first start with an empty volume. For an existing database, apply each migration that has not yet been run, in order. In particular, apply migrations 003, 004, 005 and 006 before starting this version of the API:
 `psql "$DATABASE_URL" -f server/migrations/003_gamification.sql`
-`psql "$DATABASE_URL" -f server/migrations/004_hearts_regeneration.sql`\n`psql "$DATABASE_URL" -f server/migrations/005_review_cards.sql`\n`psql "$DATABASE_URL" -f server/migrations/006_weekly_leagues.sql`.
+`psql "$DATABASE_URL" -f server/migrations/004_hearts_regeneration.sql`
+`psql "$DATABASE_URL" -f server/migrations/005_review_cards.sql`
+`psql "$DATABASE_URL" -f server/migrations/006_weekly_leagues.sql`.
 
 ## Endpoints
 - `GET /api/health` — API and database health.
@@ -21,7 +23,10 @@ The PostgreSQL container applies migrations 001–006 automatically on its first
 - `POST /api/auth/login` — issue 15-minute access token.
 - `GET /api/me` — current account and server progress; requires Bearer token.
 - `POST /api/me/answers/incorrect` — decrement hearts after an incorrect answer.
-- `POST /api/me/lessons/:lessonId/complete` — validate submitted answers and award server-calculated XP.\n- `GET /api/me/league` — return the authenticated user's weekly division and leaderboard.\n- `GET /api/me/reviews` — list due review cards for the authenticated user.\n- `POST /api/me/reviews/:lessonId` — submit an FSRS rating (`again`, `hard`, `good`, `easy`) for a completed lesson.
+- `POST /api/me/lessons/:lessonId/complete` — validate submitted answers and award server-calculated XP.
+- `GET /api/me/league` — return the authenticated user's weekly division and leaderboard.
+- `GET /api/me/reviews` — list due review cards for the authenticated user.
+- `POST /api/me/reviews/:lessonId` — submit an FSRS rating (`again`, `hard`, `good`, `easy`) for a completed lesson.
 
 The initial server lesson catalog contains `focus` (25 XP; two answer checks) and `body` (30 XP; one answer check). Duplicate lesson completion does not award XP twice. Daily streak changes are calculated using the database date.
 
