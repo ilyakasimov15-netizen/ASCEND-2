@@ -2,7 +2,7 @@
 export type User = { id:string; email:string; createdAt:string };
 export type Mission = {id:string;title:string;description:string;target:number;reward:number;progress:number;claimed:boolean};
 export type Achievement = {id:string;title:string;description:string;unlocked:boolean};
-export type ServerProgress = { xp:number; streak:number; hearts:number; level:number; completed:string[]; missions?:Mission[]; achievements?:Achievement[] };
+export type ServerProgress = { xp:number; streak:number; hearts:number; heartsNextAt?:string|null; level:number; completed:string[]; missions?:Mission[]; achievements?:Achievement[] };
 export type AuthResponse = { user:User; accessToken:string; tokenType:'Bearer'; expiresIn:number };
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'ascend2.access-token';
