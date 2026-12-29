@@ -195,8 +195,8 @@ export function createApp({ pool, config }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const dates = await client.query("SELECT date_trunc('week', CURRENT_DATE)::date AS season_start, (date_trunc('week', CURRENT_DATE) - INTERVAL '7 days')::date AS previous_season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
-      const { season_start, previous_season_start, season_end } = dates.rows[0];
+      const dates = await client.query("SELECT date_trunc('week', CURRENT_DATE)::date AS season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
+      const { season_start, season_end } = dates.rows[0];
       let membership = await client.query(
         'SELECT division_no, tier_no, tier_change FROM league_memberships WHERE user_id = $1 AND season_start = $2',
         [req.auth.userId, season_start]
@@ -204,21 +204,29 @@ export function createApp({ pool, config }) {
       if (!membership.rows[0]) {
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(season_start)]);
         const previous = await client.query(
-          `WITH standings AS (
+          `WITH last_membership AS (
+             SELECT season_start, tier_no, division_no
+             FROM league_memberships
+             WHERE user_id = $2 AND season_start < $1
+             ORDER BY season_start DESC
+             LIMIT 1
+           ), standings AS (
              SELECT members.user_id, members.tier_no,
                     ROW_NUMBER() OVER (
-                      PARTITION BY members.tier_no, members.division_no
                       ORDER BY COALESCE(SUM(events.xp), 0) DESC, MIN(members.joined_at) ASC, members.user_id ASC
                     ) AS rank,
-                    COUNT(*) OVER (PARTITION BY members.tier_no, members.division_no) AS total
+                    COUNT(*) OVER () AS total
              FROM league_memberships members
+             JOIN last_membership prior
+               ON members.season_start = prior.season_start
+              AND members.tier_no = prior.tier_no
+              AND members.division_no = prior.division_no
              LEFT JOIN league_score_events events
                ON events.user_id = members.user_id AND events.season_start = members.season_start
-             WHERE members.season_start = $1
              GROUP BY members.user_id, members.tier_no, members.division_no
            )
            SELECT tier_no, rank, total FROM standings WHERE user_id = $2`,
-          [previous_season_start, req.auth.userId]
+          [season_start, req.auth.userId]
         );
         let tierNo = 1;
         let tierChange = 0;
