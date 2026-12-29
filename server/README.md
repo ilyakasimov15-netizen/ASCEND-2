@@ -28,3 +28,10 @@ Passwords are hashed with bcrypt. SQL uses parameterized queries. Auth endpoints
 
 ## Tests
 Run `npm test`. API route tests use a fake in-memory pool and do not require a live PostgreSQL server.
+
+
+## Gamification
+
+Daily missions are calculated and awarded on the server when a lesson is completed. Current missions: complete one lesson (+15 XP), earn 50 lesson XP (+10 XP), and complete three lessons (+25 XP). Mission claims are stored per calendar day and are protected by the progress-row transaction, so duplicate lesson submissions cannot grant rewards twice. Five achievement badges are currently derived from completed lesson totals and the current streak. Daily mission progress resets in the API view when the database calendar date changes.
+
+Migration `003_gamification.sql` adds the daily mission counters and claim ledger. Fresh Docker databases apply all files in `server/migrations` in filename order. Existing databases must apply the new migration once before deploying the updated API.
