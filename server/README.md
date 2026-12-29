@@ -9,17 +9,22 @@
 2. Replace `JWT_SECRET` with a unique random value of at least 32 characters.
 3. Start the development database: `docker compose up -d postgres`.
 4. Install dependencies: `npm install`.
-5. Start API: `npm run dev:api`.
+5. Start API: `npm run dev:api`; run frontend separately with `npm run dev`.
 
-The PostgreSQL container applies `server/migrations/001_initial.sql` automatically on its first start with an empty volume. If you need to re-run the initial migration in a disposable local environment, run `docker compose down -v` and start it again. This deletes the local database volume.
+The PostgreSQL container applies migrations 001 and 002 automatically on its first start with an empty volume. If a local database was created before migration 002, apply it manually:
+`psql "$DATABASE_URL" -f server/migrations/002_learning_progress.sql`.
 
 ## Endpoints
 - `GET /api/health` — API and database health.
 - `POST /api/auth/register` — create account and initial progress.
 - `POST /api/auth/login` — issue 15-minute access token.
-- `GET /api/me` — current account and progress; requires Bearer token.
+- `GET /api/me` — current account and server progress; requires Bearer token.
+- `POST /api/me/answers/incorrect` — decrement hearts after an incorrect answer.
+- `POST /api/me/lessons/:lessonId/complete` — validate submitted answers and award server-calculated XP.
 
-Passwords are hashed with bcrypt. SQL uses parameterized queries. Auth endpoints are rate limited. Tokens are short-lived. Refresh tokens, email verification, password reset, and account deletion are intentionally not implemented yet; they require a separate security-reviewed stage.
+The initial server lesson catalog contains `focus` (25 XP; two answer checks) and `body` (30 XP; one answer check). Duplicate lesson completion does not award XP twice. Daily streak changes are calculated using the database date.
+
+Passwords are hashed with bcrypt. SQL uses parameterized queries. Auth endpoints are rate limited. Access tokens last 15 minutes and are held in browser sessionStorage for this prototype. A production release should move to Secure/HttpOnly/SameSite cookies with refresh-token rotation and CSRF protection, plus email verification, password reset and account deletion.
 
 ## Tests
-Run `npm test`. API route tests use a fake in-memory pool; they do not require a live PostgreSQL server. The CI workflow runs tests and the frontend production build.
+Run `npm test`. API route tests use a fake in-memory pool and do not require a live PostgreSQL server.
