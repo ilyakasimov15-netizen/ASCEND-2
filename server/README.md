@@ -11,8 +11,9 @@
 4. Install dependencies: `npm install`.
 5. Start API: `npm run dev:api`; run frontend separately with `npm run dev`.
 
-The PostgreSQL container applies migrations 001 and 002 automatically on its first start with an empty volume. If a local database was created before migration 002, apply it manually:
-`psql "$DATABASE_URL" -f server/migrations/002_learning_progress.sql`.
+The PostgreSQL container applies migrations 001–004 automatically on its first start with an empty volume. For an existing database, apply each migration that has not yet been run, in order. In particular, apply migrations 003 and 004 before starting this version of the API:
+`psql "$DATABASE_URL" -f server/migrations/003_gamification.sql`
+`psql "$DATABASE_URL" -f server/migrations/004_hearts_regeneration.sql`.
 
 ## Endpoints
 - `GET /api/health` — API and database health.
