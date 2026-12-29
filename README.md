@@ -57,6 +57,6 @@ npm run build
 - `POST /api/me/lessons/:lessonId/complete`
 
 ## Current limits
-The server lesson catalog currently contains `focus` and `body`. The leagues screen is a placeholder. No production database or hosting has been provisioned.
+The server-validated learning catalog currently contains six lessons across Intelligence, Fitness, Self-discipline and Career: focus, body, memory, habits, career and recovery. Each lesson has a server-owned answer key and XP reward. Exercise cards distinguish knowledge checks from practical scenarios. The leagues screen is a placeholder. No production database or hosting has been provisioned.
 
 Before production: replace sessionStorage bearer tokens with Secure/HttpOnly/SameSite cookies and refresh-token rotation, add CSRF protection, email verification, password reset, account deletion, audit logs, monitoring, expand the content management system, and review deployment configuration. Never commit real secrets. Production deployment requires separate approval.
