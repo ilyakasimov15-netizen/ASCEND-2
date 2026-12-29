@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 export type User = { id:string; email:string; createdAt:string };
-export type ServerProgress = { xp:number; streak:number; hearts:number; level:number; completed:string[] };
+export type Mission = {id:string;title:string;description:string;target:number;reward:number;progress:number;claimed:boolean};
+export type Achievement = {id:string;title:string;description:string;unlocked:boolean};
+export type ServerProgress = { xp:number; streak:number; hearts:number; level:number; completed:string[]; missions?:Mission[]; achievements?:Achievement[] };
 export type AuthResponse = { user:User; accessToken:string; tokenType:'Bearer'; expiresIn:number };
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'ascend2.access-token';
@@ -29,5 +31,5 @@ export const api = {
   login: (email:string,password:string) => request<AuthResponse>('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})},false),
   me: () => request<{user:User;progress:ServerProgress}>('/api/me'),
   incorrectAnswer: () => request<{progress:ServerProgress}>('/api/me/answers/incorrect',{method:'POST'}),
-  completeLesson: (lessonId:string, answers:string[]) => request<{alreadyCompleted:boolean;awardedXp?:number;progress:ServerProgress}>(`/api/me/lessons/${encodeURIComponent(lessonId)}/complete`,{method:'POST',body:JSON.stringify({answers})})
+  completeLesson: (lessonId:string, answers:string[]) => request<{alreadyCompleted:boolean;awardedXp?:number;missionBonus?:number;progress:ServerProgress}>(`/api/me/lessons/${encodeURIComponent(lessonId)}/complete`,{method:'POST',body:JSON.stringify({answers})})
 };
