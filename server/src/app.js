@@ -7,6 +7,30 @@ import { registerSchema, loginSchema, hashPassword, verifyPassword, signAccessTo
 import { requireAuth } from './auth-middleware.js';
 import { lessonCatalog, getLevel, normalizeAnswer } from './learning.js';
 
+const MISSION_DEFINITIONS = [
+  { id:'daily_lesson', title:'Первый шаг', description:'Заверши 1 урок', target:1, reward:15, metric:'lessons' },
+  { id:'daily_xp', title:'Набери темп', description:'Получи 50 XP за уроки', target:50, reward:10, metric:'xp' },
+  { id:'daily_three', title:'Полное погружение', description:'Заверши 3 урока', target:3, reward:25, metric:'lessons' }
+];
+
+function buildMissions(row) {
+  const claims = Array.isArray(row.daily_mission_claims) ? row.daily_mission_claims : [];
+  return MISSION_DEFINITIONS.map(m => ({ id:m.id, title:m.title, description:m.description, target:m.target, reward:m.reward, progress:Math.min(m.target, m.metric === 'xp' ? Number(row.daily_xp_earned || 0) : Number(row.daily_lessons_completed || 0)), claimed:claims.includes(m.id) }));
+}
+
+function buildAchievements(row) {
+  const count = Array.isArray(row.completed_lessons) ? row.completed_lessons.length : 0;
+  const candidates = [
+    { id:'first_lesson', title:'Первый шаг', description:'Заверши первый урок', unlocked:count >= 1 },
+    { id:'five_lessons', title:'В движении', description:'Заверши 5 уроков', unlocked:count >= 5 },
+    { id:'ten_lessons', title:'Постоянство', description:'Заверши 10 уроков', unlocked:count >= 10 },
+    { id:'three_day_streak', title:'Три дня подряд', description:'Сохрани серию из 3 дней', unlocked:Number(row.streak || 0) >= 3 },
+    { id:'seven_day_streak', title:'Неделя ритма', description:'Сохрани серию из 7 дней', unlocked:Number(row.streak || 0) >= 7 }
+  ];
+  return candidates.map(({id,title,description,unlocked}) => ({id,title,description,unlocked}));
+}
+
+
 export function createApp({ pool, config }) {
   const app = express();
   app.disable('x-powered-by');
@@ -63,10 +87,10 @@ export function createApp({ pool, config }) {
 
   app.get('/api/me', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     try {
-      const result = await pool.query('SELECT u.id, u.email, u.created_at, p.xp, p.streak, p.hearts, p.level, p.completed_lessons FROM users u JOIN user_progress p ON p.user_id = u.id WHERE u.id = $1', [req.auth.userId]);
+      const result = await pool.query('SELECT u.id, u.email, u.created_at, p.xp, p.streak, p.hearts, p.level, p.completed_lessons, p.daily_mission_date, p.daily_lessons_completed, p.daily_xp_earned, p.daily_mission_claims FROM users u JOIN user_progress p ON p.user_id = u.id WHERE u.id = $1', [req.auth.userId]);
       if (!result.rows[0]) return res.status(404).json({ error: { code: 'USER_NOT_FOUND', message: 'Пользователь не найден' } });
       const row = result.rows[0];
-      return res.json({ user: { id: row.id, email: row.email, createdAt: row.created_at }, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, level: row.level, completed: row.completed_lessons || [] } });
+      return res.json({ user: { id: row.id, email: row.email, createdAt: row.created_at }, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, level: row.level, completed: row.completed_lessons || [], missions: buildMissions(row), achievements: buildAchievements(row) } });
     } catch (error) { return next(error); }
   });
 
@@ -92,7 +116,7 @@ export function createApp({ pool, config }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const current = await client.query('SELECT xp, streak, hearts, completed_lessons, last_activity_date FROM user_progress WHERE user_id = $1 FOR UPDATE', [req.auth.userId]);
+      const current = await client.query('SELECT xp, streak, hearts, completed_lessons, last_activity_date, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims FROM user_progress WHERE user_id = $1 FOR UPDATE', [req.auth.userId]);
       if (!current.rows[0]) {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
@@ -107,15 +131,27 @@ export function createApp({ pool, config }) {
       const { today, yesterday } = dates.rows[0];
       const last = row.last_activity_date ? String(row.last_activity_date).slice(0, 10) : null;
       const streak = last === today ? row.streak : last === yesterday ? row.streak + 1 : 1;
-      const xp = row.xp + lesson.xp;
       const nextCompleted = [...completed, req.params.lessonId];
+      const sameDay = row.daily_mission_date && String(row.daily_mission_date).slice(0, 10) === today;
+      const dailyLessons = (sameDay ? Number(row.daily_lessons_completed || 0) : 0) + 1;
+      const dailyXp = (sameDay ? Number(row.daily_xp_earned || 0) : 0) + lesson.xp;
+      const claims = sameDay && Array.isArray(row.daily_mission_claims) ? [...row.daily_mission_claims] : [];
+      let missionBonus = 0;
+      for (const mission of MISSION_DEFINITIONS) {
+        const value = mission.metric === 'xp' ? dailyXp : dailyLessons;
+        if (value >= mission.target && !claims.includes(mission.id)) {
+          claims.push(mission.id);
+          missionBonus += mission.reward;
+        }
+      }
+      const xp = Number(row.xp) + lesson.xp + missionBonus;
       const updated = await client.query(
-        'UPDATE user_progress SET xp = $2, streak = $3, hearts = LEAST(5, hearts + 1), level = $4, completed_lessons = $5::jsonb, last_activity_date = CURRENT_DATE, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons',
-        [req.auth.userId, xp, streak, getLevel(xp), JSON.stringify(nextCompleted)]
+        'UPDATE user_progress SET xp = $2, streak = $3, hearts = LEAST(5, hearts + 1), level = $4, completed_lessons = $5::jsonb, last_activity_date = CURRENT_DATE, daily_mission_date = CURRENT_DATE, daily_lessons_completed = $6, daily_xp_earned = $7, daily_mission_claims = $8::jsonb, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims',
+        [req.auth.userId, xp, streak, getLevel(xp), JSON.stringify(nextCompleted), dailyLessons, dailyXp, JSON.stringify(claims)]
       );
       await client.query('COMMIT');
       const p = updated.rows[0];
-      return res.json({ alreadyCompleted: false, awardedXp: lesson.xp, progress: { xp: p.xp, streak: p.streak, hearts: p.hearts, level: p.level, completed: p.completed_lessons } });
+      return res.json({ alreadyCompleted: false, awardedXp: lesson.xp, missionBonus, progress: { xp: p.xp, streak: p.streak, hearts: p.hearts, level: p.level, completed: p.completed_lessons, missions: buildMissions(p), achievements: buildAchievements(p) } });
     } catch (error) {
       await client.query('ROLLBACK');
       return next(error);
