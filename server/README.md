@@ -40,4 +40,4 @@ Migration `003_gamification.sql` adds the daily mission counters and claim ledge
 
 ## Hearts recovery
 
-Hearts recover automatically at one heart per 30 minutes, up to five. The server stores the next recovery timestamp and calculates elapsed intervals; client-side timers are display-only. Lesson completion is rejected while the account has zero hearts. Existing databases must apply `004_hearts_regeneration.sql` once before using the updated API.
+Hearts recover automatically at one heart per 30 minutes, up to five. `GET /api/me` refreshes the server-side balance and returns `heartsNextAt`; the frontend displays a countdown and refreshes the profile when it reaches zero. The server remains authoritative and rejects lesson completion while the account has zero hearts. Existing databases must apply `004_hearts_regeneration.sql` once before using the updated API.
