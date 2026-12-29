@@ -208,7 +208,7 @@ export function createApp({ pool, config }) {
              SELECT members.user_id, members.tier_no,
                     ROW_NUMBER() OVER (
                       PARTITION BY members.tier_no, members.division_no
-                      ORDER BY COALESCE(SUM(events.xp), 0) DESC, MIN(members.joined_at) ASC
+                      ORDER BY COALESCE(SUM(events.xp), 0) DESC, MIN(members.joined_at) ASC, members.user_id ASC
                     ) AS rank,
                     COUNT(*) OVER (PARTITION BY members.tier_no, members.division_no) AS total
              FROM league_memberships members
