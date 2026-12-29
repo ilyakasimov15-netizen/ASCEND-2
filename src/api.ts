@@ -29,5 +29,5 @@ export const api = {
   login: (email:string,password:string) => request<AuthResponse>('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})},false),
   me: () => request<{user:User;progress:ServerProgress}>('/api/me'),
   incorrectAnswer: () => request<{progress:ServerProgress}>('/api/me/answers/incorrect',{method:'POST'}),
-  completeLesson: (lessonId:string) => request<{alreadyCompleted:boolean;awardedXp?:number;progress:ServerProgress}>(`/api/me/lessons/${encodeURIComponent(lessonId)}/complete`,{method:'POST'})
+  completeLesson: (lessonId:string, answers:string[]) => request<{alreadyCompleted:boolean;awardedXp?:number;progress:ServerProgress}>(`/api/me/lessons/${encodeURIComponent(lessonId)}/complete`,{method:'POST',body:JSON.stringify({answers})})
 };
