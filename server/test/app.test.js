@@ -10,10 +10,16 @@ function fakePool() {
     async query(sql, values = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
       if (sql.includes('FROM users WHERE email')) return { rows: [...users.values()].filter(u => u.email === values[0]) };
+      if (sql.includes('UPDATE user_progress SET hearts = CASE')) {
+        const p=progress.get(values[0]);
+        return { rows:p?[{hearts:p.hearts,hearts_next_at:p.hearts_next_at||null}]:[] };
+      }
       if (sql.includes('UPDATE user_progress SET hearts = GREATEST')) {
         const p=progress.get(values[0]);
         if (!p) return { rows:[] };
         p.hearts=Math.max(0,p.hearts-1);
+        if (p.hearts + 1 >= 5) p.hearts_next_at = new Date(Date.now()+1800000).toISOString();
+        else if (!p.hearts_next_at) p.hearts_next_at = new Date(Date.now()+1800000).toISOString();
         return { rows:[{...p}] };
       }
       if (sql.includes('FROM users u JOIN user_progress')) {
@@ -35,17 +41,21 @@ function fakePool() {
             return { rows: [user] };
           }
           if (sql.includes('INSERT INTO user_progress')) {
-            progress.set(values[0], { xp:0, streak:0, hearts:5, level:1, completed_lessons:[], last_activity_date:null, daily_mission_date:null, daily_lessons_completed:0, daily_xp_earned:0, daily_mission_claims:[] });
+            progress.set(values[0], { xp:0, streak:0, hearts:5, level:1, completed_lessons:[], last_activity_date:null, daily_mission_date:null, daily_lessons_completed:0, daily_xp_earned:0, daily_mission_claims:[], hearts_next_at:null });
             return { rows: [] };
           }
-          if (sql.includes('SELECT xp, streak, hearts, completed_lessons, last_activity_date')) {
+          if (sql.includes('UPDATE user_progress SET hearts = CASE')) {
+            const p=progress.get(values[0]);
+            return { rows:p?[{hearts:p.hearts,hearts_next_at:p.hearts_next_at||null}]:[] };
+          }
+          if (sql.includes('SELECT xp, streak, hearts, hearts_next_at, completed_lessons, last_activity_date')) {
             const p=progress.get(values[0]);
             return { rows:p?[{...p}]:[] };
           }
           if (sql.includes('SELECT CURRENT_DATE::text')) return { rows:[{today:'2026-01-02',yesterday:'2026-01-01'}] };
           if (sql.includes('UPDATE user_progress SET xp =')) {
             const p=progress.get(values[0]);
-            Object.assign(p,{xp:values[1],streak:values[2],hearts:Math.min(5,p.hearts+1),level:values[3],completed_lessons:JSON.parse(values[4]),last_activity_date:'2026-01-02',daily_mission_date:'2026-01-02',daily_lessons_completed:values[5],daily_xp_earned:values[6],daily_mission_claims:JSON.parse(values[7])});
+            Object.assign(p,{xp:values[1],streak:values[2],hearts:Math.min(5,p.hearts+1),hearts_next_at:p.hearts+1>=5?null:p.hearts_next_at,level:values[3],completed_lessons:JSON.parse(values[4]),last_activity_date:'2026-01-02',daily_mission_date:'2026-01-02',daily_lessons_completed:values[5],daily_xp_earned:values[6],daily_mission_claims:JSON.parse(values[7])});
             return { rows:[{...p}] };
           }
           throw new Error('Unexpected client query: ' + sql);
