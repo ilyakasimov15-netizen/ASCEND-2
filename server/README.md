@@ -11,11 +11,12 @@
 4. Install dependencies: `npm install`.
 5. Start API: `npm run dev:api`; run frontend separately with `npm run dev`.
 
-The PostgreSQL container applies migrations 001–006 automatically on its first start with an empty volume. For an existing database, apply each migration that has not yet been run, in order. In particular, apply migrations 003, 004, 005 and 006 before starting this version of the API:
+The PostgreSQL container applies migrations 001–007 automatically on its first start with an empty volume. For an existing database, apply each migration that has not yet been run, in order. In particular, apply migrations 003, 004, 005, 006 and 007 before starting this version of the API:
 `psql "$DATABASE_URL" -f server/migrations/003_gamification.sql`
 `psql "$DATABASE_URL" -f server/migrations/004_hearts_regeneration.sql`
 `psql "$DATABASE_URL" -f server/migrations/005_review_cards.sql`
-`psql "$DATABASE_URL" -f server/migrations/006_weekly_leagues.sql`.
+`psql "$DATABASE_URL" -f server/migrations/006_weekly_leagues.sql`
+`psql "$DATABASE_URL" -f server/migrations/007_league_tiers.sql`.
 
 ## Endpoints
 - `GET /api/health` — API and database health.
@@ -57,4 +58,4 @@ Migration `005_review_cards.sql` creates per-user, per-lesson review state and a
 
 ## Weekly leagues
 
-Weekly divisions are assigned server-side in groups of up to 30 users. League XP is recorded in a separate event ledger only when a lesson is newly completed; duplicate completions cannot create duplicate score events. Public leaderboard labels are deterministic pseudonyms derived from user IDs and never expose email addresses. The season boundary uses the database's current week (Monday start). Migration `006_weekly_leagues.sql` must be applied to an existing database before using the league endpoint. No automated promotion/relegation or season rollover rewards are included in this initial league foundation.
+Weekly divisions are assigned server-side in groups of up to 30 users. League XP is recorded in a separate event ledger only when a lesson is newly completed; duplicate completions cannot create duplicate score events. Public leaderboard labels are deterministic pseudonyms derived from user IDs and never expose email addresses. The season boundary uses the database's current week (Monday start). Migrations `006_weekly_leagues.sql` and `007_league_tiers.sql` must be applied to an existing database before using the league endpoint. At a new week, the top five players in divisions of at least ten members move up one tier and the bottom five move down one tier. Bronze is the entry tier and Platinum is the cap. A player keeps their tier if the previous division had fewer than ten members. No season-end XP rewards are included.

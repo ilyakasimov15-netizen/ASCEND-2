@@ -9,6 +9,7 @@ function fakePool() {
   const reviews = new Map();
   const leagueMemberships = new Map();
   const leagueEvents = new Map();
+  const previousStandings = new Map();
   const pool = {
     async query(sql, values = []) {
       if (sql === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
@@ -44,20 +45,21 @@ function fakePool() {
       return {
         async query(sql, values = []) {
           if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return { rows: [] };
-          if (sql.includes("date_trunc('week', CURRENT_DATE)")) return { rows:[{season_start:'2026-12-28',season_end:'2027-01-04'}] };
+          if (sql.includes("date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")) return { rows:[{season_start:'2026-12-28',previous_season_start:'2026-12-21',season_end:'2027-01-04'}] };
           if (sql.includes('pg_advisory_xact_lock')) return { rows:[] };
-          if (sql.includes('SELECT division_no FROM league_memberships')) {
+          if (sql.includes('SELECT division_no, tier_no, tier_change FROM league_memberships')) {
             const row=leagueMemberships.get(values[0]+':'+values[1]);
-            return { rows:row?[{division_no:row.division_no}]:[] };
+            return { rows:row?[{division_no:row.division_no,tier_no:row.tier_no,tier_change:row.tier_change||0}]:[] };
           }
+          if (sql.includes('standings AS')) return { rows:previousStandings.has(values[1])?[previousStandings.get(values[1])]:[] };
           if (sql.includes('FROM generate_series(1, 10000)')) return { rows:[{division_no:1}] };
           if (sql.includes('INSERT INTO league_memberships')) {
             const key=values[0]+':'+values[1];
-            if (!leagueMemberships.has(key)) leagueMemberships.set(key,{user_id:values[0],season_start:values[1],division_no:values[2],joined_at:new Date().toISOString()});
+            if (!leagueMemberships.has(key)) leagueMemberships.set(key,{user_id:values[0],season_start:values[1],tier_no:values[2],division_no:values[3],tier_change:values[4]||0,joined_at:new Date().toISOString()});
             return { rows:[] };
           }
           if (sql.includes('FROM league_memberships members')) {
-            const rows=[...leagueMemberships.values()].filter(m=>String(m.season_start).slice(0,10)===String(values[0]).slice(0,10)&&Number(m.division_no)===Number(values[1])).map(m=>{
+            const rows=[...leagueMemberships.values()].filter(m=>String(m.season_start).slice(0,10)===String(values[0]).slice(0,10)&&Number(m.tier_no)===Number(values[1])&&Number(m.division_no)===Number(values[2])).map(m=>{
               const xp=progress.get(m.user_id)?.league_xp||0;
               return {user_id:m.user_id,xp,joined_at:m.joined_at};
             }).sort((a,b)=>b.xp-a.xp||new Date(a.joined_at)-new Date(b.joined_at)).slice(0,30);
@@ -65,7 +67,7 @@ function fakePool() {
           }
           if (sql.includes('INSERT INTO league_score_events')) {
             const key=values[0]+':2026-12-28:'+values[1];
-            if (!leagueEvents.has(key)) { leagueEvents.set(key,{user_id:values[0],season_start:'2026-12-28',event_key:values[1],xp:values[2]}); const p=progress.get(values[0]); if (p) p.league_xp=(p.league_xp||0)+values[2]; }
+            if (!leagueEvents.has(key)) leagueEvents.set(key,{user_id:values[0],season_start:'2026-12-28',event_key:values[1],xp:values[2]});
             return { rows:[] };
           }
           if (sql.includes('INSERT INTO users')) {
@@ -117,6 +119,7 @@ function fakePool() {
     }
   };
   pool.setHearts = (userId, hearts) => { const p=progress.get(userId); if (p) p.hearts=hearts; };
+  pool.setPreviousStanding = (userId, standing) => previousStandings.set(userId, standing);
   return pool;
 }
 
@@ -276,6 +279,9 @@ test('weekly league assigns private divisions and ranks server-awarded lesson XP
   assert.equal(boardOne.status,200);
   assert.equal(boardTwo.status,200);
   assert.equal(boardOne.body.division.number,1);
+  assert.equal(boardOne.body.division.name,'Bronze');
+  assert.equal(boardOne.body.division.tier,1);
+  assert.equal(boardOne.body.division.change,0);
   assert.equal(boardTwo.body.division.number,1);
   assert.equal(boardTwo.body.leaderboard.length,2);
   assert.equal(boardOne.body.currentUser.rank,1);
@@ -283,4 +289,26 @@ test('weekly league assigns private divisions and ranks server-awarded lesson XP
   assert.equal(boardTwo.body.currentUser.rank,2);
   assert.equal(boardTwo.body.currentUser.xp,0);
   assert.ok(!boardOne.body.leaderboard.some(member=>member.displayName.includes('@')));
+});
+
+
+test('weekly league promotes top finishers and relegates bottom finishers', async () => {
+  const pool = fakePool();
+  const app = createApp({ pool, config });
+  const promoted = await request(app).post('/api/auth/register').send({email:'promoted@example.com',password:'StrongPass123'});
+  const relegated = await request(app).post('/api/auth/register').send({email:'relegated@example.com',password:'StrongPass123'});
+  pool.setPreviousStanding(promoted.body.user.id,{tier_no:1,rank:1,total:10});
+  pool.setPreviousStanding(relegated.body.user.id,{tier_no:3,rank:10,total:10});
+
+  const up = await request(app).get('/api/me/league').set({Authorization:'Bearer '+promoted.body.accessToken});
+  const down = await request(app).get('/api/me/league').set({Authorization:'Bearer '+relegated.body.accessToken});
+
+  assert.equal(up.status,200);
+  assert.equal(up.body.division.name,'Silver');
+  assert.equal(up.body.division.tier,2);
+  assert.equal(up.body.division.change,1);
+  assert.equal(down.status,200);
+  assert.equal(down.body.division.name,'Silver');
+  assert.equal(down.body.division.tier,2);
+  assert.equal(down.body.division.change,-1);
 });

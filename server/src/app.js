@@ -174,7 +174,7 @@ export function createApp({ pool, config }) {
       const xp = Number(row.xp) + lesson.xp + missionBonus;
       await client.query(
         `INSERT INTO league_score_events (user_id, season_start, event_key, xp)
-         VALUES ($1, date_trunc('week', CURRENT_DATE)::date, $2, $3)
+         VALUES ($1, date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date, $2, $3)
          ON CONFLICT (user_id, season_start, event_key) DO NOTHING`,
         [req.auth.userId, req.params.lessonId, lesson.xp]
       );
@@ -195,48 +195,88 @@ export function createApp({ pool, config }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const dates = await client.query("SELECT date_trunc('week', CURRENT_DATE)::date AS season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
+      const dates = await client.query("SELECT date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date AS season_start, (date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')::date AS season_end");
       const { season_start, season_end } = dates.rows[0];
       let membership = await client.query(
-        'SELECT division_no FROM league_memberships WHERE user_id = $1 AND season_start = $2',
+        'SELECT division_no, tier_no, tier_change FROM league_memberships WHERE user_id = $1 AND season_start = $2',
         [req.auth.userId, season_start]
       );
       if (!membership.rows[0]) {
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [String(season_start)]);
+        const previous = await client.query(
+          `WITH last_membership AS (
+             SELECT season_start, tier_no, division_no
+             FROM league_memberships
+             WHERE user_id = $2 AND season_start < $1
+             ORDER BY season_start DESC
+             LIMIT 1
+           ), standings AS (
+             SELECT members.user_id, members.tier_no,
+                    ROW_NUMBER() OVER (
+                      ORDER BY COALESCE(SUM(events.xp), 0) DESC, MIN(members.joined_at) ASC, members.user_id ASC
+                    ) AS rank,
+                    COUNT(*) OVER () AS total
+             FROM league_memberships members
+             JOIN last_membership prior
+               ON members.season_start = prior.season_start
+              AND members.tier_no = prior.tier_no
+              AND members.division_no = prior.division_no
+             LEFT JOIN league_score_events events
+               ON events.user_id = members.user_id AND events.season_start = members.season_start
+             GROUP BY members.user_id, members.tier_no, members.division_no
+           )
+           SELECT tier_no, rank, total FROM standings WHERE user_id = $2`,
+          [season_start, req.auth.userId]
+        );
+        let tierNo = 1;
+        let tierChange = 0;
+        if (previous.rows[0]) {
+          const prior = previous.rows[0];
+          const previousTierNo = Number(prior.tier_no);
+          tierNo = previousTierNo;
+          const rank = Number(prior.rank);
+          const total = Number(prior.total);
+          if (total >= 10 && rank <= 5 && tierNo < 4) tierNo += 1;
+          else if (total >= 10 && rank > total - 5 && tierNo > 1) tierNo -= 1;
+          tierChange = tierNo - previousTierNo;
+        }
         const slot = await client.query(
           `SELECT candidate.division_no
            FROM generate_series(1, 10000) AS candidate(division_no)
            LEFT JOIN league_memberships members
-             ON members.season_start = $1 AND members.division_no = candidate.division_no
+             ON members.season_start = $1
+            AND members.tier_no = $2
+            AND members.division_no = candidate.division_no
            GROUP BY candidate.division_no
            HAVING COUNT(members.user_id) < 30
            ORDER BY candidate.division_no
            LIMIT 1`,
-          [season_start]
+          [season_start, tierNo]
         );
         if (!slot.rows[0]) throw new Error('No available league division slot');
         const divisionNo = Number(slot.rows[0].division_no);
         await client.query(
-          'INSERT INTO league_memberships (user_id, season_start, division_no) VALUES ($1, $2, $3) ON CONFLICT (user_id, season_start) DO NOTHING',
-          [req.auth.userId, season_start, divisionNo]
+          'INSERT INTO league_memberships (user_id, season_start, tier_no, division_no, tier_change) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (user_id, season_start) DO NOTHING',
+          [req.auth.userId, season_start, tierNo, divisionNo, tierChange]
         );
         membership = await client.query(
-          'SELECT division_no FROM league_memberships WHERE user_id = $1 AND season_start = $2',
+          'SELECT division_no, tier_no, tier_change FROM league_memberships WHERE user_id = $1 AND season_start = $2',
           [req.auth.userId, season_start]
         );
       }
       const divisionNo = Number(membership.rows[0].division_no);
+      const tierNo = Number(membership.rows[0].tier_no);
       const scores = await client.query(
         `SELECT members.user_id, COALESCE(SUM(events.xp), 0)::int AS xp,
                 MIN(members.joined_at) AS joined_at
          FROM league_memberships members
          LEFT JOIN league_score_events events
            ON events.user_id = members.user_id AND events.season_start = members.season_start
-         WHERE members.season_start = $1 AND members.division_no = $2
+         WHERE members.season_start = $1 AND members.tier_no = $2 AND members.division_no = $3
          GROUP BY members.user_id
          ORDER BY xp DESC, joined_at ASC
          LIMIT 30`,
-        [season_start, divisionNo]
+        [season_start, tierNo, divisionNo]
       );
       await client.query('COMMIT');
       const leaderboard = scores.rows.map((row, index) => ({
@@ -248,7 +288,7 @@ export function createApp({ pool, config }) {
       }));
       return res.json({
         season: { startsAt: season_start, endsAt: season_end },
-        division: { number: divisionNo, name: divisionNo <= 2 ? 'Bronze' : divisionNo <= 4 ? 'Silver' : divisionNo <= 6 ? 'Gold' : 'Platinum' },
+        division: { number: divisionNo, tier: tierNo, change: Number(membership.rows[0].tier_change || 0), name: ['Bronze', 'Silver', 'Gold', 'Platinum'][tierNo - 1] },
         leaderboard,
         currentUser: leaderboard.find(member => member.isCurrentUser) || null
       });
