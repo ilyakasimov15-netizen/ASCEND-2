@@ -19,6 +19,24 @@ function buildMissions(row) {
   return MISSION_DEFINITIONS.map(m => ({ id:m.id, title:m.title, description:m.description, target:m.target, reward:m.reward, progress:Math.min(m.target, m.metric === 'xp' ? Number(sameDay ? row.daily_xp_earned || 0 : 0) : Number(sameDay ? row.daily_lessons_completed || 0 : 0)), claimed:claims.includes(m.id) }));
 }
 
+async function refreshHearts(db, userId) {
+  return db.query(`
+    UPDATE user_progress
+    SET hearts = CASE
+          WHEN hearts_next_at IS NULL OR hearts >= 5 THEN hearts
+          ELSE LEAST(5, hearts + GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (NOW() - hearts_next_at)) / 1800)::int + 1))
+        END,
+        hearts_next_at = CASE
+          WHEN hearts_next_at IS NULL OR hearts >= 5 THEN NULL
+          WHEN LEAST(5, hearts + GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (NOW() - hearts_next_at)) / 1800)::int + 1)) >= 5 THEN NULL
+          ELSE hearts_next_at + (GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (NOW() - hearts_next_at)) / 1800)::int + 1) * INTERVAL '30 minutes')
+        END,
+        updated_at = NOW()
+    WHERE user_id = $1
+    RETURNING hearts, hearts_next_at
+  `, [userId]);
+}
+
 function buildAchievements(row) {
   const count = Array.isArray(row.completed_lessons) ? row.completed_lessons.length : 0;
   const candidates = [
@@ -88,22 +106,24 @@ export function createApp({ pool, config }) {
 
   app.get('/api/me', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     try {
-      const result = await pool.query('SELECT u.id, u.email, u.created_at, p.xp, p.streak, p.hearts, p.level, p.completed_lessons, p.daily_mission_date, p.daily_lessons_completed, p.daily_xp_earned, p.daily_mission_claims, CURRENT_DATE::text AS today FROM users u JOIN user_progress p ON p.user_id = u.id WHERE u.id = $1', [req.auth.userId]);
+      await refreshHearts(pool, req.auth.userId);
+      const result = await pool.query('SELECT u.id, u.email, u.created_at, p.xp, p.streak, p.hearts, p.hearts_next_at, p.level, p.completed_lessons, p.daily_mission_date, p.daily_lessons_completed, p.daily_xp_earned, p.daily_mission_claims, CURRENT_DATE::text AS today FROM users u JOIN user_progress p ON p.user_id = u.id WHERE u.id = $1', [req.auth.userId]);
       if (!result.rows[0]) return res.status(404).json({ error: { code: 'USER_NOT_FOUND', message: 'Пользователь не найден' } });
       const row = result.rows[0];
-      return res.json({ user: { id: row.id, email: row.email, createdAt: row.created_at }, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, level: row.level, completed: row.completed_lessons || [], missions: buildMissions(row), achievements: buildAchievements(row) } });
+      return res.json({ user: { id: row.id, email: row.email, createdAt: row.created_at }, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, heartsNextAt: row.hearts_next_at, level: row.level, completed: row.completed_lessons || [], missions: buildMissions(row), achievements: buildAchievements(row) } });
     } catch (error) { return next(error); }
   });
 
   app.post('/api/me/answers/incorrect', requireAuth(config.JWT_SECRET), async (req, res, next) => {
     try {
+      await refreshHearts(pool, req.auth.userId);
       const result = await pool.query(
-        'UPDATE user_progress SET hearts = GREATEST(0, hearts - 1), updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims',
+        'UPDATE user_progress SET hearts = GREATEST(0, hearts - 1), hearts_next_at = CASE WHEN hearts >= 5 THEN NOW() + INTERVAL \'30 minutes\' WHEN hearts_next_at IS NULL THEN NOW() + INTERVAL \'30 minutes\' ELSE hearts_next_at END, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, hearts_next_at, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims',
         [req.auth.userId]
       );
       if (!result.rows[0]) return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
       const p = result.rows[0];
-      return res.json({ progress: { xp:p.xp, streak:p.streak, hearts:p.hearts, level:p.level, completed:p.completed_lessons || [], missions:buildMissions(p), achievements:buildAchievements(p) } });
+      return res.json({ progress: { xp:p.xp, streak:p.streak, hearts:p.hearts, heartsNextAt:p.hearts_next_at, level:p.level, completed:p.completed_lessons || [], missions:buildMissions(p), achievements:buildAchievements(p) } });
     } catch (error) { return next(error); }
   });
 
@@ -117,16 +137,21 @@ export function createApp({ pool, config }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const current = await client.query('SELECT xp, streak, hearts, completed_lessons, last_activity_date, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims FROM user_progress WHERE user_id = $1 FOR UPDATE', [req.auth.userId]);
+      await refreshHearts(client, req.auth.userId);
+      const current = await client.query('SELECT xp, streak, hearts, hearts_next_at, completed_lessons, last_activity_date, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims FROM user_progress WHERE user_id = $1 FOR UPDATE', [req.auth.userId]);
       if (!current.rows[0]) {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
       }
       const row = current.rows[0];
+      if (Number(row.hearts) <= 0) {
+        await client.query('COMMIT');
+        return res.status(423).json({ error: { code: 'HEARTS_EMPTY', message: 'Жизни закончились. Дождись восстановления.' }, heartsNextAt: row.hearts_next_at });
+      }
       const completed = Array.isArray(row.completed_lessons) ? row.completed_lessons : [];
       if (completed.includes(req.params.lessonId)) {
         await client.query('COMMIT');
-        return res.json({ alreadyCompleted: true, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, level: getLevel(row.xp), completed, missions:buildMissions(row), achievements:buildAchievements(row) } });
+        return res.json({ alreadyCompleted: true, progress: { xp: row.xp, streak: row.streak, hearts: row.hearts, heartsNextAt: row.hearts_next_at, level: getLevel(row.xp), completed, missions:buildMissions(row), achievements:buildAchievements(row) } });
       }
       const dates = await client.query("SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday");
       const { today, yesterday } = dates.rows[0];
@@ -147,12 +172,12 @@ export function createApp({ pool, config }) {
       }
       const xp = Number(row.xp) + lesson.xp + missionBonus;
       const updated = await client.query(
-        'UPDATE user_progress SET xp = $2, streak = $3, hearts = LEAST(5, hearts + 1), level = $4, completed_lessons = $5::jsonb, last_activity_date = CURRENT_DATE, daily_mission_date = CURRENT_DATE, daily_lessons_completed = $6, daily_xp_earned = $7, daily_mission_claims = $8::jsonb, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims',
+        'UPDATE user_progress SET xp = $2, streak = $3, hearts = LEAST(5, hearts + 1), hearts_next_at = CASE WHEN hearts + 1 >= 5 THEN NULL ELSE COALESCE(hearts_next_at, NOW() + INTERVAL '30 minutes') END, level = $4, completed_lessons = $5::jsonb, last_activity_date = CURRENT_DATE, daily_mission_date = CURRENT_DATE, daily_lessons_completed = $6, daily_xp_earned = $7, daily_mission_claims = $8::jsonb, updated_at = NOW() WHERE user_id = $1 RETURNING xp, streak, hearts, level, completed_lessons, daily_mission_date, daily_lessons_completed, daily_xp_earned, daily_mission_claims',
         [req.auth.userId, xp, streak, getLevel(xp), JSON.stringify(nextCompleted), dailyLessons, dailyXp, JSON.stringify(claims)]
       );
       await client.query('COMMIT');
       const p = updated.rows[0];
-      return res.json({ alreadyCompleted: false, awardedXp: lesson.xp, missionBonus, progress: { xp: p.xp, streak: p.streak, hearts: p.hearts, level: p.level, completed: p.completed_lessons, missions: buildMissions(p), achievements: buildAchievements(p) } });
+      return res.json({ alreadyCompleted: false, awardedXp: lesson.xp, missionBonus, progress: { xp: p.xp, streak: p.streak, hearts: p.hearts, heartsNextAt: p.hearts_next_at, level: p.level, completed: p.completed_lessons, missions: buildMissions(p), achievements: buildAchievements(p) } });
     } catch (error) {
       await client.query('ROLLBACK');
       return next(error);
