@@ -1,0 +1,31 @@
+export type User = { id:string; email:string; createdAt:string };
+export type ServerProgress = { xp:number; streak:number; hearts:number; level:number; completed:string[] };
+export type AuthResponse = { user:User; accessToken:string; tokenType:'Bearer'; expiresIn:number };
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const TOKEN_KEY = 'ascend2.access-token';
+
+export function getToken(){ return sessionStorage.getItem(TOKEN_KEY); }
+export function setToken(token:string){ sessionStorage.setItem(TOKEN_KEY, token); }
+export function clearToken(){ sessionStorage.removeItem(TOKEN_KEY); }
+
+async function request<T>(path:string, options:RequestInit = {}, authenticated = true):Promise<T>{
+  const headers = new Headers(options.headers);
+  if(options.body) headers.set('Content-Type','application/json');
+  if(authenticated){ const token=getToken(); if(token) headers.set('Authorization', 'Bearer '+token); }
+  let response:Response;
+  try { response = await fetch(API_BASE + path, {...options, headers}); }
+  catch { throw new Error('Не удалось связаться с сервером. Проверь подключение.'); }
+  const body = await response.json().catch(()=>({}));
+  if(!response.ok){
+    if(response.status===401 && authenticated) clearToken();
+    throw new Error(body?.error?.message || 'Ошибка сервера. Попробуй позже.');
+  }
+  return body as T;
+}
+
+export const api = {
+  register: (email:string,password:string) => request<AuthResponse>('/api/auth/register',{method:'POST',body:JSON.stringify({email,password})},false),
+  login: (email:string,password:string) => request<AuthResponse>('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})},false),
+  me: () => request<{user:User;progress:ServerProgress}>('/api/me'),
+  completeLesson: (lessonId:string) => request<{alreadyCompleted:boolean;awardedXp?:number;progress:ServerProgress}>(`/api/me/lessons/${encodeURIComponent(lessonId)}/complete`,{method:'POST'})
+};
