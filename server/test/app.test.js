@@ -64,6 +64,7 @@ function fakePool() {
       };
     }
   };
+  pool.setHearts = (userId, hearts) => { const p=progress.get(userId); if (p) p.hearts=hearts; };
   return pool;
 }
 
@@ -148,4 +149,15 @@ test('registration rejects weak passwords', async () => {
   const app = createApp({ pool: fakePool(), config });
   const response = await request(app).post('/api/auth/register').send({ email:'a@example.com', password:'weak' });
   assert.equal(response.status, 400);
+});
+
+test('lesson completion is blocked when no hearts remain', async () => {
+  const pool = fakePool();
+  const app = createApp({ pool, config });
+  const registered = await request(app).post('/api/auth/register').send({email:'empty-hearts@example.com',password:'StrongPass123'});
+  pool.setHearts(registered.body.user.id, 0);
+  const auth = { Authorization:'Bearer '+registered.body.accessToken };
+  const response = await request(app).post('/api/me/lessons/focus/complete').set(auth).send({answers:['Одна приоритетная задача','Короткий временной блок']});
+  assert.equal(response.status, 423);
+  assert.equal(response.body.error.code, 'HEARTS_EMPTY');
 });
