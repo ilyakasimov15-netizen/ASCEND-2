@@ -15,7 +15,8 @@ The PostgreSQL container applies migrations 001–007 automatically on its first
 `psql "$DATABASE_URL" -f server/migrations/003_gamification.sql`
 `psql "$DATABASE_URL" -f server/migrations/004_hearts_regeneration.sql`
 `psql "$DATABASE_URL" -f server/migrations/005_review_cards.sql`
-`psql "$DATABASE_URL" -f server/migrations/006_weekly_leagues.sql`\n`psql "$DATABASE_URL" -f server/migrations/007_league_tiers.sql`.
+`psql "$DATABASE_URL" -f server/migrations/006_weekly_leagues.sql`
+`psql "$DATABASE_URL" -f server/migrations/007_league_tiers.sql`.
 
 ## Endpoints
 - `GET /api/health` — API and database health.
