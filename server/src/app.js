@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { registerSchema, loginSchema, hashPassword, verifyPassword, signAccessToken } from './security.js';
 import { requireAuth } from './auth-middleware.js';
 import { lessonCatalog, getLevel, normalizeAnswer } from './learning.js';
+import { createReviewCard, scheduleReview, serializeReviewCard } from './review-scheduler.js';
 
 const MISSION_DEFINITIONS = [
   { id:'daily_lesson', title:'Первый шаг', description:'Заверши 1 урок', target:1, reward:15, metric:'lessons' },
@@ -178,6 +179,83 @@ export function createApp({ pool, config }) {
       await client.query('COMMIT');
       const p = updated.rows[0];
       return res.json({ alreadyCompleted: false, awardedXp: lesson.xp, missionBonus, progress: { xp: p.xp, streak: p.streak, hearts: p.hearts, heartsNextAt: p.hearts_next_at, level: p.level, completed: p.completed_lessons, missions: buildMissions(p), achievements: buildAchievements(p) } });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      return next(error);
+    } finally { client.release(); }
+  });
+
+  app.get('/api/me/reviews', requireAuth(config.JWT_SECRET), async (req, res, next) => {
+    try {
+      const result = await pool.query(
+        'SELECT content_id, card_state, due_at, review_count FROM review_cards WHERE user_id = $1 AND due_at <= NOW() ORDER BY due_at ASC LIMIT 50',
+        [req.auth.userId]
+      );
+      return res.json({ reviews: result.rows.map(row => ({
+        lessonId: row.content_id,
+        dueAt: row.due_at,
+        reviewCount: Number(row.review_count),
+        state: row.card_state
+      })) });
+    } catch (error) { return next(error); }
+  });
+
+  app.post('/api/me/reviews/:lessonId', requireAuth(config.JWT_SECRET), async (req, res, next) => {
+    const lessonId = req.params.lessonId;
+    if (!lessonCatalog[lessonId]) {
+      return res.status(404).json({ error: { code: 'LESSON_NOT_FOUND', message: 'Материал не найден' } });
+    }
+    const submission = z.object({ rating: z.enum(['again', 'hard', 'good', 'easy']) }).safeParse(req.body);
+    if (!submission.success) {
+      return res.status(400).json({ error: { code: 'INVALID_REVIEW_RATING', message: 'Оцени повторение: again, hard, good или easy' } });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const progress = await client.query(
+        'SELECT completed_lessons FROM user_progress WHERE user_id = $1 FOR UPDATE',
+        [req.auth.userId]
+      );
+      if (!progress.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
+      }
+      const completed = Array.isArray(progress.rows[0].completed_lessons) ? progress.rows[0].completed_lessons : [];
+      if (!completed.includes(lessonId)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: { code: 'LESSON_NOT_COMPLETED', message: 'Сначала заверши этот материал' } });
+      }
+
+      const stored = await client.query(
+        'SELECT card_state, review_count FROM review_cards WHERE user_id = $1 AND content_id = $2 FOR UPDATE',
+        [req.auth.userId, lessonId]
+      );
+      const now = new Date();
+      const previousCard = stored.rows[0] ? stored.rows[0].card_state : createReviewCard(now);
+      const scheduled = scheduleReview(previousCard, submission.data.rating, now);
+      const state = serializeReviewCard(scheduled.card);
+      const saved = await client.query(
+        `INSERT INTO review_cards (user_id, content_id, card_state, due_at, last_review_at, last_rating, review_count)
+         VALUES ($1, $2, $3::jsonb, $4, $5, $6, 1)
+         ON CONFLICT (user_id, content_id) DO UPDATE
+         SET card_state = EXCLUDED.card_state, due_at = EXCLUDED.due_at,
+             last_review_at = EXCLUDED.last_review_at, last_rating = EXCLUDED.last_rating,
+             review_count = review_cards.review_count + 1, updated_at = NOW()
+         RETURNING content_id, card_state, due_at, review_count`,
+        [req.auth.userId, lessonId, JSON.stringify(state), scheduled.card.due, now, submission.data.rating]
+      );
+      await client.query('COMMIT');
+      const row = saved.rows[0];
+      return res.json({
+        review: {
+          lessonId: row.content_id,
+          state: row.card_state,
+          dueAt: row.due_at,
+          reviewCount: Number(row.review_count),
+          rating: submission.data.rating
+        }
+      });
     } catch (error) {
       await client.query('ROLLBACK');
       return next(error);
