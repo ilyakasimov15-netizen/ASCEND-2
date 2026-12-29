@@ -35,3 +35,8 @@ Run `npm test`. API route tests use a fake in-memory pool and do not require a l
 Daily missions are calculated and awarded on the server when a lesson is completed. Current missions: complete one lesson (+15 XP), earn 50 lesson XP (+10 XP), and complete three lessons (+25 XP). Mission claims are stored per calendar day and are protected by the progress-row transaction, so duplicate lesson submissions cannot grant rewards twice. Five achievement badges are currently derived from completed lesson totals and the current streak. Daily mission progress resets in the API view when the database calendar date changes.
 
 Migration `003_gamification.sql` adds the daily mission counters and claim ledger. Fresh Docker databases apply all files in `server/migrations` in filename order. Existing databases must apply the new migration once before deploying the updated API.
+
+
+## Hearts recovery
+
+Hearts recover automatically at one heart per 30 minutes, up to five. The server stores the next recovery timestamp and calculates elapsed intervals; client-side timers are display-only. Lesson completion is rejected while the account has zero hearts. Existing databases must apply `004_hearts_regeneration.sql` once before using the updated API.
