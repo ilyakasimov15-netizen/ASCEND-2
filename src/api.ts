@@ -1,4 +1,5 @@
-/// <reference types="vite/client" />\nexport type User = { id:string; email:string; createdAt:string };
+/// <reference types="vite/client" />
+export type User = { id:string; email:string; createdAt:string };
 export type ServerProgress = { xp:number; streak:number; hearts:number; level:number; completed:string[] };
 export type AuthResponse = { user:User; accessToken:string; tokenType:'Bearer'; expiresIn:number };
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
