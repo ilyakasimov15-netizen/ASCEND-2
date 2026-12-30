@@ -69,7 +69,7 @@ export default function App() {
       .catch(() => { if (alive) setAira(null); })
       .finally(() => { if (alive) setAiraLoading(false); });
     return () => { alive = false; };
-  }, [user, p.completed, p.hearts]);
+  }, [user, tab, p.completed, p.hearts]);
 
   useEffect(() => {
     if (!user || p.hearts >= 5 || !p.heartsNextAt || (heartRefreshRequested.current && clock - heartRefreshRequested.current < 15000)) return;
