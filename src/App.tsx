@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, Brain, Briefcase, Flame, Heart, House, Medal, Play, Target, Trophy, Zap, ChevronRight, Sparkles, LogOut, LoaderCircle } from 'lucide-react';
 import { lessons } from './data/course';
-import { api, clearToken, getToken, setToken, type ServerProgress, type User, type ReviewCard, type ReviewRating, type LeagueBoard } from './api';
+import { api, clearToken, getToken, setToken, type ServerProgress, type User, type ReviewCard, type ReviewRating, type LeagueBoard, type AiraRecommendation } from './api';
 
 type Tab = 'home' | 'path' | 'reviews' | 'leagues' | 'profile';
 type Progress = ServerProgress;
@@ -30,6 +30,8 @@ export default function App() {
   const [reviewAwaitingRating,setReviewAwaitingRating] = useState(false);
   const [leagueBoard,setLeagueBoard] = useState<LeagueBoard|null>(null);
   const [leagueLoading,setLeagueLoading] = useState(false);
+  const [aira,setAira] = useState<AiraRecommendation|null>(null);
+  const [airaLoading,setAiraLoading] = useState(false);
   const heartRefreshRequested = useRef(0);
 
   useEffect(() => {
@@ -58,6 +60,16 @@ export default function App() {
       .finally(() => { if (alive) setReviewLoading(false); });
     return () => { alive = false; };
   }, [user, p.completed]);
+
+  useEffect(() => {
+    if (!user) { setAira(null); return; }
+    let alive = true;
+    setAiraLoading(true);
+    api.aira().then(data => { if (alive) setAira(data.recommendation); })
+      .catch(() => { if (alive) setAira(null); })
+      .finally(() => { if (alive) setAiraLoading(false); });
+    return () => { alive = false; };
+  }, [user, p.completed, p.hearts]);
 
   useEffect(() => {
     if (!user || p.hearts >= 5 || !p.heartsNextAt || (heartRefreshRequested.current && clock - heartRefreshRequested.current < 15000)) return;
@@ -205,7 +217,7 @@ export default function App() {
         <h2>Миссии дня</h2><section className="mission-grid">{(p.missions||[]).map(m=><article className="mission-card" key={m.id}><div className="mission-top"><b>{m.title}</b><span>{m.claimed?'✓':'+'+m.reward+' XP'}</span></div><p>{m.description}</p><div className="mission-progress"><span style={{width:(m.progress/m.target*100)+'%'}}/></div><small>{m.progress}/{m.target} · {m.claimed?'Награда получена':'В процессе'}</small></article>)}</section>
         <h2>Достижения</h2><section className="achievement-grid">{(p.achievements||[]).map(a=><article className={a.unlocked?'achievement unlocked':'achievement'} key={a.id}><Medal size={18}/><div><b>{a.title}</b><small>{a.description}</small></div></article>)}</section>
         <h2>Направления развития</h2><section className="tracks"><Track icon={<Brain/>} name="Интеллект" detail="Мышление, память и фокус" color="violet"/><Track icon={<Activity/>} name="Физическая форма" detail="Сила и выносливость" color="teal"/><Track icon={<Briefcase/>} name="Карьера" detail="Навыки и рост" color="gold"/><Track icon={<Target/>} name="Самодисциплина" detail="Привычки и эффективность" color="coral"/></section>
-        <section className="aira"><Sparkles/><div><small>AIRA · ТВОЙ НАСТАВНИК</small><b>Готова помочь тебе расти</b><p>Персональные рекомендации появятся после подключения AI Engine.</p></div></section>
+        <section className="aira"><Sparkles/><div className="aira-content"><small>AIRA · ТВОЙ НАСТАВНИК</small><b>{airaLoading?'Анализирую твой прогресс…':aira?.title||'Твой следующий шаг'}</b><p>{airaLoading?'Подбираю действие по твоему прогрессу.':aira?.reason||'Рекомендации временно недоступны.'}</p>{!airaLoading&&aira?.action&&<button className="aira-action" onClick={()=>aira.kind==='review'?startReview(aira.action!):start(aira.action!)}>{aira.kind==='review'?'Повторить материал':'Начать урок'} <ChevronRight size={14}/></button>}</div></section>
       </> : tab==='path' ? <>
         <h1>Твой маршрут</h1><p>Проходи короткие уроки и открывай новые этапы.</p>
         {[...new Set(lessons.map(l=>l.area))].map(area=><section className="path-group" key={area}><h2>{area}</h2>{lessons.filter(l=>l.area===area).map(l=><article className="pathcard" key={l.id}><b className="number">{p.completed.includes(l.id)?'✓':lessons.indexOf(l)+1}</b><div><small>{p.completed.includes(l.id)?'ЗАВЕРШЕНО':'ЭТАП РАЗВИТИЯ'}</small><h3>{l.title}</h3><p>{l.description} · {l.exercises.length} заданий · {l.xp} XP</p></div><button className="primary" onClick={()=>start(l.id)}>{p.completed.includes(l.id)?'Повторить':'Начать'}</button></article>)}</section>)}
