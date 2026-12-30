@@ -90,3 +90,5 @@
 .order-footer small{font-size:10px;color:#9693a8}
 .order-footer button{border:0;background:transparent;color:#c7a8ff;font-size:10px}
 .order-footer button:disabled{opacity:.35}
+
+.aira-content{flex:1;min-width:0}.aira-action{display:inline-flex;align-items:center;gap:5px;margin-top:10px;padding:7px 10px;border:1px solid #b88aff55;border-radius:7px;background:#a77aff18;color:#d9bdff;font-size:10px;font-weight:700}.aira-action:hover{background:#a77aff30}
