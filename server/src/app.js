@@ -7,6 +7,7 @@ import { registerSchema, loginSchema, hashPassword, verifyPassword, signAccessTo
 import { requireAuth } from './auth-middleware.js';
 import { lessonCatalog, getLevel, normalizeAnswer } from './learning.js';
 import { createReviewCard, scheduleReview, serializeReviewCard } from './review-scheduler.js';
+import { buildAiraRecommendation } from './aira.js';
 
 const MISSION_DEFINITIONS = [
   { id:'daily_lesson', title:'Первый шаг', description:'Заверши 1 урок', target:1, reward:15, metric:'lessons' },
@@ -296,6 +297,18 @@ export function createApp({ pool, config }) {
       await client.query('ROLLBACK');
       return next(error);
     } finally { client.release(); }
+  });
+
+  app.get('/api/me/aira', requireAuth(config.JWT_SECRET), async (req, res, next) => {
+    try {
+      const progress = await pool.query('SELECT completed_lessons, hearts FROM user_progress WHERE user_id = $1', [req.auth.userId]);
+      if (!progress.rows[0]) return res.status(404).json({ error: { code: 'PROGRESS_NOT_FOUND', message: 'Прогресс не найден' } });
+      const due = await pool.query(
+        `SELECT content_id AS "lessonId" FROM review_cards WHERE user_id = $1 AND due_at <= NOW() ORDER BY due_at ASC LIMIT 10`,
+        [req.auth.userId]
+      );
+      return res.json({ recommendation: buildAiraRecommendation({ completedLessons: progress.rows[0].completed_lessons || [], dueReviews: due.rows, hearts: Number(progress.rows[0].hearts) }) });
+    } catch (error) { return next(error); }
   });
 
   app.get('/api/me/reviews', requireAuth(config.JWT_SECRET), async (req, res, next) => {

@@ -14,6 +14,7 @@ Independent personal-growth learning platform. This repository is separate from 
 - Incorrect answers reduce hearts on the server.
 - Duplicate lesson completion cannot award XP twice.
 - Dashboard, profile, review queue and weekly league leaderboard with Bronze, Silver, Gold and Platinum tiers.
+- AIRA adaptive recommendation core prioritizes due reviews, then the next incomplete lesson, and suggests rest when hearts are empty.
 
 ### Backend
 - Express API + PostgreSQL.
@@ -53,6 +54,7 @@ npm run build
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `GET /api/me`
+- `GET /api/me/aira`
 - `POST /api/me/answers/incorrect`
 - `POST /api/me/lessons/:lessonId/complete`
 
