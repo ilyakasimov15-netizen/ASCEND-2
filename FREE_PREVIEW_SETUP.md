@@ -9,7 +9,7 @@ This branch is configured for a personal, non-commercial preview using free tier
 ## Vercel API project
 
 Import this repository into Vercel and select branch `deploy/free-vercel-neon-preview`.
-Vercel detects the Express backend from `server/src/index.js`. Do not set a custom build command or output directory.
+Vercel detects the Express backend from the root `index.js` entry point. Do not set a custom build command or output directory.
 
 Set these Environment Variables for Preview and Production environments of this preview-only Vercel project:
 
